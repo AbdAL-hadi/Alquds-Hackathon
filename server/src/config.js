@@ -1,0 +1,26 @@
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'node:url';
+
+dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
+
+function positiveInteger(value, fallback, name, max = 2147483647) {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) {
+    throw new Error(`Invalid ${name}`);
+  }
+  return parsed;
+}
+
+export function readConfig(env = process.env) {
+  const mongoUri = env.MONGODB_URI;
+  if (!mongoUri || !/^mongodb(?:\+srv)?:\/\//.test(mongoUri)) {
+    throw new Error('Set MONGODB_URI in server/.env (see server/.env.example)');
+  }
+  return Object.freeze({
+    host: env.HOST || '127.0.0.1',
+    port: positiveInteger(env.PORT, 3001, 'PORT', 65535),
+    mongoUri,
+    mongoTimeoutMs: positiveInteger(env.MONGODB_TIMEOUT_MS, 2000, 'MONGODB_TIMEOUT_MS', 10000),
+    mongoRetryMs: positiveInteger(env.MONGODB_RETRY_MS, 3000, 'MONGODB_RETRY_MS', 60000),
+  });
+}
