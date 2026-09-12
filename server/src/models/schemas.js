@@ -5,6 +5,10 @@ import {
   CONTENT_LANGUAGES,
   CONTENT_TYPES,
   DATA_MODES,
+  JOURNEY_PACES,
+  JOURNEY_STATUSES,
+  LOCAL_IMPACT_CATEGORIES,
+  PASSPORT_STAMP_TYPES,
   PLACE_CATEGORIES,
   PLACE_INTERESTS,
 } from './constants.js';
@@ -90,7 +94,14 @@ export function createPlaceSchema() {
     operationalSourceId: { type: Schema.Types.ObjectId, ref: 'Source', default: null },
     verifiedAt: { type: Date, default: null },
     isLocal: { type: Boolean, default: null },
+    wheelchairFriendly: { type: Boolean, default: null },
+    stepFree: { type: Boolean, default: null },
+    accessibilityNotes: nullableText,
+    localImpact: { type: Boolean, default: false },
+    localImpactCategory: { type: String, enum: LOCAL_IMPACT_CATEGORIES, default: null },
+    localTip: { type: localizedTextSchema, default: null },
     published: { type: Boolean, required: true, default: false },
+    archived: { type: Boolean, required: true, default: false },
     datasetVersion: requiredText,
     dataMode,
   }, { timestamps: true });
@@ -125,8 +136,10 @@ export function createRouteEdgeSchema() {
     geometry: { type: lineStringSchema, default: null },
     stairs: { type: Boolean, default: null },
     accessibilityStatus: { type: String, required: true, enum: ACCESSIBILITY_STATUSES, default: 'unknown' },
+    accessibilityNotes: nullableText,
     availability: { type: String, required: true, enum: AVAILABILITY_STATUSES, default: 'unknown' },
     sourceId: { type: Schema.Types.ObjectId, ref: 'Source', required: true },
+    archived: { type: Boolean, required: true, default: false },
     datasetVersion: requiredText,
     dataMode,
   }, { timestamps: true });
@@ -155,5 +168,107 @@ export function createContentSchema() {
     dataMode,
   }, { timestamps: true });
   schema.index({ placeId: 1, language: 1, revision: 1 }, { unique: true });
+  return schema;
+}
+
+export function createPassportSchema() {
+  const stampSchema = new Schema({
+    key: requiredText,
+    type: { type: String, required: true, enum: PASSPORT_STAMP_TYPES },
+    title: requiredText,
+    description: requiredText,
+    journeyId: { type: Schema.Types.ObjectId, ref: 'Journey', default: null },
+    placeId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },
+    challengeId: nullableText,
+    earnedAt: { type: Date, required: true },
+  }, { _id: false });
+
+  const localImpactSchema = new Schema({
+    localStopsVisited: { type: Number, required: true, min: 0, default: 0, validate: Number.isInteger },
+    categoriesSupported: { type: [{ type: String, enum: LOCAL_IMPACT_CATEGORIES }], default: [] },
+    score: { type: Number, required: true, min: 0, default: 0, validate: Number.isInteger },
+    message: requiredText,
+  }, { _id: false });
+
+  const schema = new Schema({
+    identityKey: { ...requiredText, unique: true },
+    userId: nullableText,
+    sessionId: nullableText,
+    stamps: { type: [stampSchema], default: [] },
+    completedJourneysCount: { type: Number, required: true, min: 0, default: 0, validate: Number.isInteger },
+    completedJourneyIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Journey' }], default: [] },
+    visitedPlaceIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Place' }], default: [] },
+    completedChallengeIds: { type: [String], default: [] },
+    localImpact: { type: localImpactSchema, default: () => ({ message: 'Start visiting local stops to build your impact.' }) },
+  }, { timestamps: true });
+
+  schema.pre('validate', function requireIdentity() {
+    if (!this.userId && !this.sessionId) this.invalidate('identityKey', 'Passport requires userId or sessionId');
+  });
+
+  return schema;
+}
+
+export function createJourneySchema() {
+  const stopSchema = new Schema({
+    placeId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },
+    slug: requiredText,
+    name: { type: localizedTextSchema, required: true },
+    category: { type: String, required: true, enum: PLACE_CATEGORIES },
+    interests: { type: [{ type: String, enum: PLACE_INTERESTS }], default: [] },
+    visitMinutesEstimate: { type: Number, required: true, min: 1, validate: Number.isInteger },
+    travelFromPreviousMinutesEstimate: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    costMinorEstimate: { type: Number, default: null, min: 0, validate: { validator: value => value === null || Number.isInteger(value), message: 'costMinorEstimate must be a non-negative integer or null' } },
+    estimateNotes: { type: [String], default: [] },
+  }, { _id: false });
+
+  const progressSchema = new Schema({
+    currentStopIndex: { type: Number, required: true, min: 0, default: 0, validate: Number.isInteger },
+    visitedStops: { type: [{ type: Schema.Types.ObjectId, ref: 'Place' }], default: [] },
+    skippedStops: { type: [{ type: Schema.Types.ObjectId, ref: 'Place' }], default: [] },
+    startedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+    lastActionAt: { type: Date, default: null },
+  }, { _id: false });
+
+  const schema = new Schema({
+    userId: nullableText,
+    sessionId: nullableText,
+    selectedDate: { type: Date, required: true },
+    startLocation: requiredText,
+    availableHours: { type: Number, required: true, min: 0.5, max: 24 },
+    budgetMinor: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    currency: { type: String, trim: true, uppercase: true, default: 'ILS', match: /^[A-Z]{3}$/ },
+    preferredLanguage: { type: String, required: true, enum: CONTENT_LANGUAGES },
+    interests: {
+      type: [{ type: String, enum: PLACE_INTERESTS }],
+      required: true,
+      validate: { validator: value => Array.isArray(value) && value.length > 0, message: 'At least one interest is required' },
+    },
+    categories: { type: [{ type: String, enum: PLACE_CATEGORIES }], default: [] },
+    accessibilityRequirements: {
+      type: [String],
+      default: [],
+      validate: { validator: value => Array.isArray(value), message: 'accessibilityRequirements must be an array' },
+    },
+    pace: { type: String, required: true, enum: JOURNEY_PACES },
+    selectedPlaces: { type: [{ type: Schema.Types.ObjectId, ref: 'Place' }], default: [] },
+    orderedStops: { type: [stopSchema], default: [] },
+    estimatedTotalDurationMinutes: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    estimatedWalkingTravelMinutes: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    estimatedCostMinor: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    warnings: { type: [String], default: [] },
+    unmetPreferences: { type: [String], default: [] },
+    estimatesAreApproximate: { type: Boolean, required: true, default: true },
+    progress: { type: progressSchema, default: () => ({}) },
+    status: { type: String, required: true, enum: JOURNEY_STATUSES, default: 'planned' },
+  }, { timestamps: true });
+
+  schema.pre('validate', function validatePreferences() {
+    if (!this.userId && !this.sessionId) return;
+    if (this.availableHours <= 0) this.invalidate('availableHours', 'availableHours must be positive');
+    if (this.budgetMinor < 0) this.invalidate('budgetMinor', 'budgetMinor must be non-negative');
+  });
+
   return schema;
 }

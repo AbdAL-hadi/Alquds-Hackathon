@@ -154,3 +154,237 @@ curl http://127.0.0.1:3001/api/places/PLACE_ID
 ## متابعة العمل
 
 اقرأ [سجل التقدم](docs/PROGRESS.md) و[القرارات التقنية](docs/DECISIONS.md). المهمة التالية **S2-01: عرض الأماكن من API داخل واجهة React**.
+# S3 Journey Builder
+
+S3 adds deterministic personalized day journeys without any AI or external maps provider. Start MongoDB, seed the demo dataset, then run the app:
+
+```sh
+npm run db:seed
+npm run dev
+```
+
+Open http://127.0.0.1:5173 and use the journey builder form. The client calls `POST /api/journeys/preview` for an unsaved plan, then `POST /api/journeys` to save it, and reads the saved details with `GET /api/journeys/:id`.
+
+Useful direct API smoke request:
+
+```sh
+curl.exe -X POST http://127.0.0.1:3001/api/journeys/preview ^
+  -H "Content-Type: application/json" ^
+  -d "{\"selectedDate\":\"2026-09-12\",\"startLocation\":\"Damascus Gate\",\"availableHours\":2,\"budgetMinor\":5000,\"preferredLanguage\":\"ar\",\"interests\":[\"walking\",\"culture\"],\"accessibilityRequirements\":[],\"pace\":\"balanced\",\"sessionId\":\"local-demo-session\"}"
+```
+
+The planner uses only stored places, route nodes, and route edges. Missing opening hours, route legs, costs, or accessibility facts are surfaced as estimates or warnings rather than invented as precise facts.
+
+# S4 Journey Management
+
+S4 adds a practical saved-journey management flow. From http://127.0.0.1:5173, use **Create Journey** to preview/save, then open **My Journeys** to list saved journeys, open details, mark a journey active or completed, and archive it.
+
+Updated journey endpoints:
+
+```sh
+GET /api/journeys?userId=USER_ID
+GET /api/journeys?sessionId=SESSION_ID
+GET /api/journeys/JOURNEY_ID
+PATCH /api/journeys/JOURNEY_ID/status
+```
+
+Allowed persisted statuses are `planned`, `active`, `completed`, and `archived`. Listing returns summary fields only: id, title, status, created/updated timestamps, estimated duration/cost, stops count, and warnings count. Details returns the full saved journey.
+
+Status update example:
+
+```sh
+curl.exe -X PATCH http://127.0.0.1:3001/api/journeys/JOURNEY_ID/status ^
+  -H "Content-Type: application/json" ^
+  -d "{\"status\":\"active\"}"
+```
+
+Verification:
+
+```sh
+npm.cmd run test -w server
+npm.cmd run test -w client
+npm.cmd run test:integration
+npm.cmd run build
+```
+
+Known limitations: there is still no authentication, so the local UI uses a development `sessionId`; archive is implemented as a status transition rather than hard delete; journey summaries are intentionally compact and require the details endpoint for ordered stops.
+
+# S5 Living Guide / Guided Journey Experience
+
+S5 turns a saved journey into an interactive guide. Create and save a journey, open **My Journeys**, open details, then use **Start Journey** to enter Guide Mode. Guide Mode shows the current stop, next stop, progress, remaining estimated time, deterministic guide text from stored place/content data, warnings, and accessibility notes.
+
+Guide/progress endpoints:
+
+```sh
+POST /api/journeys/JOURNEY_ID/start
+GET /api/journeys/JOURNEY_ID/guide
+PATCH /api/journeys/JOURNEY_ID/progress
+POST /api/journeys/JOURNEY_ID/stops/STOP_ID/visit
+POST /api/journeys/JOURNEY_ID/stops/STOP_ID/skip
+POST /api/journeys/JOURNEY_ID/complete
+```
+
+Starting a journey sets it to `active`. Visiting or skipping stops advances progress. Completing the journey sets status to `completed`. Archived journeys are locked and return `409` for modification attempts.
+
+Guide mode remains deterministic: it uses the saved journey stops plus existing published content/place descriptions. It does not use GPS, maps, AI generation, or external APIs.
+
+Known limitations: progress is manual, not location-aware; guide content is only as rich as the current demo content; local tips are reserved in the response shape but empty until a data source exists; no authentication is present yet.
+
+# S6 Jerusalem Passport + Local Impact
+
+S6 adds a digital Jerusalem Passport linked to the current `userId` or local demo `sessionId`. In the local UI, open **Jerusalem Passport** after using Guide Mode. Visiting stops and completing journeys awards deterministic stamps, updates challenge progress, and recalculates local impact.
+
+Passport endpoints:
+
+```sh
+GET /api/passport?userId=USER_ID
+GET /api/passport?sessionId=SESSION_ID
+GET /api/passport/challenges
+POST /api/passport/recalculate
+```
+
+Stamp types include `place_visit`, `journey_completed`, `culture`, `history`, `food`, `market`, `accessibility`, and `walking`. Stamp awarding is idempotent by stamp key, so repeating the same visit action does not duplicate the same place/type stamp.
+
+Challenges:
+
+- Visit 3 cultural places
+- Complete one full Jerusalem day journey
+- Visit a market/local business stop
+- Complete a walking-focused journey
+- Visit places from at least 3 different categories
+
+Local impact is calculated from visited places marked with `localImpact`, grouped by `localImpactCategory` (`food`, `crafts`, `market`, `culture`, `heritage`). The response includes local stops visited, categories supported, an estimated score, and a short message.
+
+Known limitations: this is not a payment or donation feature; impact is an educational estimate based on demo metadata. There is still no authentication, GPS, maps, or external API integration.
+
+# S7 Admin / Data Management
+
+S7 adds a practical admin/data layer for demo maintenance. Open **Admin** in the local app to see summary cards, data quality warnings, places, route edges, and a simple place create/edit form.
+
+Admin endpoints:
+
+```sh
+GET /api/admin/summary
+GET /api/admin/quality
+GET /api/admin/places
+POST /api/admin/places
+PATCH /api/admin/places/PLACE_ID
+PATCH /api/admin/places/PLACE_ID/publish
+DELETE /api/admin/places/PLACE_ID
+GET /api/admin/routes
+POST /api/admin/routes
+PATCH /api/admin/routes/ROUTE_ID
+DELETE /api/admin/routes/ROUTE_ID
+```
+
+`DELETE` archives records rather than hard-deleting them. Archived places are unpublished and excluded from public place listings and journey planning.
+
+Data quality checks include missing accessibility data, opening hours, guide/story text, local impact metadata, broken route edges, and incomplete published places.
+
+Admin token note: S7 introduced the admin surface, and S8 adds optional write protection. If `ADMIN_API_TOKEN` is set in `server/.env`, create/update/publish/archive actions must include the `X-Admin-Token` header. Read-only admin demo endpoints remain available without the token.
+
+Demo data notes: places now include accessibility fields, local impact metadata, local tips, and route edges remain available for deterministic planning. Admin-created published places immediately become visible through `/api/places` and journey planning.
+
+# S8 Final Demo Readiness
+
+QudsPath is now a demo-ready React/Vite + Express + MongoDB application for creating guided Jerusalem day journeys.
+
+Final local commands:
+
+```sh
+npm ci
+Copy-Item server/.env.example server/.env
+npm.cmd run db:seed
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:5173/`.
+
+Verification commands:
+
+```sh
+npm.cmd run test -w server
+npm.cmd run test -w client
+npm.cmd run test:integration
+npm.cmd run build
+```
+
+Production-style local preview:
+
+```sh
+npm.cmd run build
+npm.cmd start -w server
+npm.cmd run preview -w client
+```
+
+Environment variables:
+
+- `MONGODB_URI`: required by the server.
+- `HOST`: server bind host, defaults to `127.0.0.1`.
+- `PORT`: server port, defaults to `3001`.
+- `MONGODB_TIMEOUT_MS`: bounded DB timeout.
+- `MONGODB_RETRY_MS`: initial reconnect interval.
+- `ADMIN_API_TOKEN`: optional; when set, admin write endpoints require `X-Admin-Token`.
+- `API_PROXY_TARGET`: optional client dev/preview proxy target, never a secret.
+
+Deployment notes:
+
+- Deploy the server as a Node service with the server env vars above.
+- Deploy the client as a Vite static build or run Vite preview for demos.
+- For MongoDB Atlas, set network access/allowed IPs for the server environment and use a least-privileged database user.
+- Do not put MongoDB credentials or admin tokens in `VITE_` or client env vars.
+
+Demo script: see [docs/DEMO.md](docs/DEMO.md).
+
+Final known limitations:
+
+- Demo content is synthetic and should be reviewed before production.
+- Admin auth is token-based, not role-based.
+- No GPS, maps, payments, AI generation, or external data providers are used.
+- Local impact is an educational estimate from stored metadata.
+
+# Desktop Frontend Refresh
+
+The client now uses a desktop-first routed React interface inside the existing Vite workspace. It keeps all S0-S8 APIs and adds practical web routes:
+
+```sh
+/
+/about
+/places
+/places/:id
+/planner
+/journey
+/journey/active
+/journeys
+/saved
+/passport
+/profile
+/signin
+/register
+/forgot-password
+/reset-password
+/admin
+/admin/places
+/admin/places/new
+/admin/places/:id/edit
+/admin/content
+/admin/sources
+/admin/quality
+```
+
+Real API-backed pages:
+
+- Home featured places, Explore, and Place Details use `GET /api/places`.
+- Planner and Journey Results use `POST /api/journeys/preview` and `POST /api/journeys`.
+- My Journeys and Guide Mode use the saved journey and guide APIs.
+- Passport uses the passport APIs.
+- Admin Overview, Places, Create/Edit, Content visibility, routes summary, and Quality use existing admin APIs.
+
+UI-only or local-only pages:
+
+- Auth pages are visual only: **AUTH UI READY - BACKEND AUTH PENDING**.
+- Profile is visual/read-only until user/profile APIs exist.
+- Saved Places uses browser localStorage only; no backend persistence is added.
+- Admin Sources has an informational state because no standalone admin source endpoint exists yet.
+
+Admin write actions still use `X-Admin-Token` only when the server has `ADMIN_API_TOKEN` configured. Never put that token in a `VITE_` variable.

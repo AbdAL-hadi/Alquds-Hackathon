@@ -87,3 +87,63 @@ test('unknown operational values stay explicit and invalid negative route metric
     await connection.close();
   }
 });
+
+test('Journey validation rejects invalid preferences and accepts an estimated planned journey', async () => {
+  const connection = mongoose.createConnection();
+  try {
+    const { Journey } = createModels(connection);
+    const invalid = new Journey({
+      selectedDate: new Date('2026-09-12T00:00:00.000Z'),
+      startLocation: 'Damascus Gate',
+      availableHours: 0,
+      budgetMinor: -1,
+      preferredLanguage: 'ar',
+      interests: [],
+      accessibilityRequirements: [],
+      pace: 'rushed',
+      selectedPlaces: [],
+      orderedStops: [],
+      estimatedTotalDurationMinutes: 0,
+      estimatedWalkingTravelMinutes: 0,
+      estimatedCostMinor: 0,
+      status: 'saved',
+    });
+    await assert.rejects(invalid.validate(), error => error.name === 'ValidationError'
+      && Boolean(error.errors.availableHours)
+      && Boolean(error.errors.budgetMinor)
+      && Boolean(error.errors.interests)
+      && Boolean(error.errors.pace));
+
+    const valid = new Journey({
+      sessionId: 'session-1',
+      selectedDate: new Date('2026-09-12T00:00:00.000Z'),
+      startLocation: 'Damascus Gate',
+      availableHours: 2,
+      budgetMinor: 1000,
+      preferredLanguage: 'ar',
+      interests: ['walking'],
+      accessibilityRequirements: [],
+      pace: 'balanced',
+      selectedPlaces: [new mongoose.Types.ObjectId()],
+      orderedStops: [{
+        placeId: new mongoose.Types.ObjectId(),
+        slug: 'validation-place',
+        name: { ar: 'Ù…ÙƒØ§Ù†', en: 'Place' },
+        category: 'landmark',
+        interests: ['walking'],
+        visitMinutesEstimate: 20,
+        travelFromPreviousMinutesEstimate: 0,
+        costMinorEstimate: null,
+        estimateNotes: ['Visit duration is an estimate.'],
+      }],
+      estimatedTotalDurationMinutes: 20,
+      estimatedWalkingTravelMinutes: 0,
+      estimatedCostMinor: 0,
+      status: 'planned',
+    });
+    await valid.validate();
+    assert.equal(valid.estimatesAreApproximate, true);
+  } finally {
+    await connection.close();
+  }
+});

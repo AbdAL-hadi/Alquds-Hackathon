@@ -22,5 +22,6 @@ export function readConfig(env = process.env) {
     mongoUri,
     mongoTimeoutMs: positiveInteger(env.MONGODB_TIMEOUT_MS, 2000, 'MONGODB_TIMEOUT_MS', 10000),
     mongoRetryMs: positiveInteger(env.MONGODB_RETRY_MS, 3000, 'MONGODB_RETRY_MS', 60000),
+    adminApiToken: env.ADMIN_API_TOKEN || '',
   });
 }

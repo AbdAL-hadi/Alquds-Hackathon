@@ -1,5 +1,7 @@
 import {
   createContentSchema,
+  createJourneySchema,
+  createPassportSchema,
   createPlaceSchema,
   createRouteEdgeSchema,
   createRouteNodeSchema,
@@ -13,6 +15,8 @@ export function createModels(connection) {
     RouteNode: connection.models.RouteNode || connection.model('RouteNode', createRouteNodeSchema()),
     RouteEdge: connection.models.RouteEdge || connection.model('RouteEdge', createRouteEdgeSchema()),
     Content: connection.models.Content || connection.model('Content', createContentSchema()),
+    Journey: connection.models.Journey || connection.model('Journey', createJourneySchema()),
+    Passport: connection.models.Passport || connection.model('Passport', createPassportSchema()),
   });
 }
 

@@ -1,6 +1,9 @@
 import { readConfig } from './config.js';
 import { createDatabase } from './db.js';
 import { createApp } from './app.js';
+import { createAdminRepository } from './repositories/adminRepository.js';
+import { createJourneyRepository } from './repositories/journeyRepository.js';
+import { createPassportRepository } from './repositories/passportRepository.js';
 import { createPlaceRepository } from './repositories/placeRepository.js';
 
 let config;
@@ -12,6 +15,10 @@ const database = createDatabase(config);
 const app = createApp({
   isDatabaseReady: () => database.isReady(),
   placeRepository: createPlaceRepository(database.models),
+  journeyRepository: createJourneyRepository(database.models),
+  passportRepository: createPassportRepository(database.models),
+  adminRepository: createAdminRepository(database.models),
+  adminApiToken: config.adminApiToken,
 });
 const server = app.listen(config.port, config.host, () => {
   console.info(`QudsPath API: http://${config.host}:${config.port}`);

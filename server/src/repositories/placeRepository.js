@@ -1,6 +1,6 @@
 import { DEMO_DATASET_VERSION } from '../models/constants.js';
 
-const placeFields = '_id slug name description location category interests visitMinutes costMinor currency openingHours timezone isLocal dataMode datasetVersion';
+const placeFields = '_id slug name description location category interests visitMinutes costMinor currency openingHours timezone isLocal wheelchairFriendly stepFree accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
 const contentFields = '_id placeId language shortText detailedText facts contentType revision reviewedAt dataMode';
 const sourceFields = '_id key title publisher url reference accessedAt license permission dataMode';
 
@@ -23,6 +23,12 @@ export function presentPlace(place) {
     openingHours: place.openingHours,
     timezone: place.timezone,
     isLocal: place.isLocal,
+    wheelchairFriendly: place.wheelchairFriendly,
+    stepFree: place.stepFree,
+    accessibilityNotes: place.accessibilityNotes,
+    localImpact: place.localImpact,
+    localImpactCategory: place.localImpactCategory,
+    localTip: place.localTip,
     dataMode: place.dataMode,
   };
 }
@@ -31,7 +37,7 @@ export function createPlaceRepository(models) {
   const { Place, Content, Source } = models;
   return Object.freeze({
     async listPublished(filters = {}) {
-      const query = { published: true };
+      const query = { published: true, archived: { $ne: true } };
       if (filters.category) query.category = filters.category;
       if (filters.interest) query.interests = filters.interest;
       const places = await Place.find(query).select(placeFields).sort({ slug: 1, _id: 1 }).lean();
@@ -42,7 +48,7 @@ export function createPlaceRepository(models) {
       };
     },
     async findPublishedById(placeId) {
-      const place = await Place.findOne({ _id: placeId, published: true }).select(`${placeFields} operationalSourceId`).lean();
+      const place = await Place.findOne({ _id: placeId, published: true, archived: { $ne: true } }).select(`${placeFields} operationalSourceId`).lean();
       if (!place) return null;
       const contents = await Content.find({ placeId, published: true }).select(contentFields).sort({ language: 1, revision: -1 }).lean();
       const sourceIds = new Set(place.operationalSourceId ? [id(place.operationalSourceId)] : []);

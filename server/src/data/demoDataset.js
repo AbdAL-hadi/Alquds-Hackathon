@@ -19,6 +19,8 @@ export const demoPlaces = Object.freeze([
     description: { ar: 'محطة تجريبية لعرض نقطة بداية محتملة داخل التطبيق، وليست وصفًا تاريخيًا موثقًا.', en: 'A demo stop showing a possible app starting point; this is not verified historical content.' },
     location: { type: 'Point', coordinates: [35.23028, 31.78153] },
     category: 'landmark', interests: ['walking', 'architecture'], visitMinutes: 15,
+    wheelchairFriendly: true, stepFree: true, accessibilityNotes: 'Demo accessibility note: broad entry area represented for testing.',
+    localImpact: false,
   },
   {
     slug: 'demo-market-lane',
@@ -26,6 +28,9 @@ export const demoPlaces = Object.freeze([
     description: { ar: 'بيانات عرض توضح محطة مرتبطة باهتمامي المشي والثقافة دون ادعاءات واقعية.', en: 'Demo data for a walking and culture stop, without factual claims.' },
     location: { type: 'Point', coordinates: [35.23118, 31.77992] },
     category: 'market', interests: ['walking', 'culture', 'food'], visitMinutes: 20,
+    wheelchairFriendly: false, stepFree: false, accessibilityNotes: 'Demo accessibility note: market lanes may include narrow or uneven sections.',
+    localImpact: true, localImpactCategory: 'market',
+    localTip: { ar: 'Ù…Ø­Ø·Ø© ØªØ¬Ø±ÙŠØ¨ÙŠØ© ØªÙ…Ø«Ù„ Ø¯Ø¹Ù… Ø§Ù„Ø£Ø³ÙˆØ§Ù‚ Ø§Ù„Ù…Ø­Ù„ÙŠØ©.', en: 'Demo local tip: notice how market visits can support local vendors.' },
   },
   {
     slug: 'demo-heritage-courtyard',
@@ -33,6 +38,9 @@ export const demoPlaces = Object.freeze([
     description: { ar: 'نص تجريبي لاختبار عرض المحتوى العربي وربطه بالمصدر التجريبي.', en: 'Demo copy used to test Arabic content and source linking.' },
     location: { type: 'Point', coordinates: [35.23204, 31.77865] },
     category: 'museum', interests: ['history', 'culture'], visitMinutes: 25,
+    wheelchairFriendly: true, stepFree: true, accessibilityNotes: 'Demo accessibility note: courtyard route is represented as step-free.',
+    localImpact: true, localImpactCategory: 'heritage',
+    localTip: { ar: 'Ù…Ø­Ø·Ø© ØªØ±Ø§Ø«ÙŠØ© ØªØ¬Ø±ÙŠØ¨ÙŠØ© ØªØ±Ø¨Ø· Ø§Ù„Ø²ÙŠØ§Ø±Ø© Ø¨Ø§Ù„Ø°Ø§ÙƒØ±Ø© Ø§Ù„Ù…Ø­Ù„ÙŠØ©.', en: 'Demo local tip: heritage stops help keep local memory visible.' },
   },
   {
     slug: 'demo-reflection-stop',
@@ -40,6 +48,9 @@ export const demoPlaces = Object.freeze([
     description: { ar: 'محطة اصطناعية لاختبار تصنيف الاهتمامات، وليست توصية تشغيلية أو معلومة موثقة.', en: 'A synthetic stop for interest filtering, not operational advice or verified information.' },
     location: { type: 'Point', coordinates: [35.23315, 31.77763] },
     category: 'religious', interests: ['spirituality', 'architecture'], visitMinutes: 20,
+    wheelchairFriendly: null, stepFree: null, accessibilityNotes: null,
+    localImpact: true, localImpactCategory: 'culture',
+    localTip: { ar: 'Ø§Ø­ØªØ±Ù… Ù‡Ø¯ÙˆØ¡ Ø§Ù„Ù…ÙƒØ§Ù† ÙˆØ¥ÙŠÙ‚Ø§Ø¹ Ø§Ù„Ù…Ø¬ØªÙ…Ø¹ Ø§Ù„Ù…Ø­Ù„ÙŠ.', en: 'Demo local tip: respect the quiet rhythm of local community spaces.' },
   },
   {
     slug: 'demo-viewpoint',
@@ -47,6 +58,8 @@ export const demoPlaces = Object.freeze([
     description: { ar: 'نهاية تجريبية للمسار لاختبار الترتيب والربط بين المحطات.', en: 'A demo route endpoint used to test ordering and connectivity.' },
     location: { type: 'Point', coordinates: [35.23413, 31.77674] },
     category: 'viewpoint', interests: ['photography', 'walking'], visitMinutes: 15,
+    wheelchairFriendly: false, stepFree: false, accessibilityNotes: 'Demo accessibility note: viewpoint route may include slopes.',
+    localImpact: false,
   },
 ].map(place => Object.freeze({
   ...place,
@@ -56,6 +69,8 @@ export const demoPlaces = Object.freeze([
   timezone: 'Asia/Jerusalem',
   verifiedAt: null,
   isLocal: null,
+  localImpactCategory: place.localImpactCategory ?? null,
+  localTip: place.localTip ?? null,
   published: true,
   datasetVersion: DEMO_DATASET_VERSION,
   dataMode: 'demo',

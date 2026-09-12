@@ -6,6 +6,9 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import { demoPlaces, DEMO_DATASET_VERSION } from '../src/data/demoDataset.js';
 import { createDatabase } from '../src/db.js';
+import { createAdminRepository } from '../src/repositories/adminRepository.js';
+import { createJourneyRepository } from '../src/repositories/journeyRepository.js';
+import { createPassportRepository } from '../src/repositories/passportRepository.js';
 import { createPlaceRepository } from '../src/repositories/placeRepository.js';
 import { seedDemoData } from '../src/services/seedDemoData.js';
 
@@ -20,6 +23,9 @@ before(async () => {
   app = createApp({
     isDatabaseReady: () => database.isReady(),
     placeRepository: createPlaceRepository(database.models),
+    journeyRepository: createJourneyRepository(database.models),
+    passportRepository: createPassportRepository(database.models),
+    adminRepository: createAdminRepository(database.models),
   });
 });
 
@@ -99,4 +105,180 @@ test('GET /api/places/:id hides unpublished places and distinguishes invalid ids
   await request(app).get('/api/places/nope').expect(400, {
     error: { code: 'INVALID_PLACE_ID', message: 'Invalid place id' },
   });
+});
+
+test('journey preview, creation, and details use seeded places and route data', async () => {
+  const preferences = {
+    selectedDate: '2026-09-12',
+    startLocation: 'Damascus Gate',
+    availableHours: 2,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['walking', 'culture'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    sessionId: 'integration-session',
+  };
+  const preview = await request(app).post('/api/journeys/preview').send(preferences).expect(200);
+  assert.equal(preview.body.data.status, 'preview');
+  assert(preview.body.data.orderedStops.length >= 2);
+  assert.equal(preview.body.data.orderedStops[1].travelFromPreviousMinutesEstimate, 3);
+
+  const created = await request(app).post('/api/journeys').send(preferences).expect(201);
+  assert.equal(created.body.data.status, 'planned');
+  assert.equal(created.body.data.sessionId, 'integration-session');
+
+  const details = await request(app).get(`/api/journeys/${created.body.data.id}`).expect(200);
+  assert.equal(details.body.data.id, created.body.data.id);
+  assert.equal(details.body.data.estimatesAreApproximate, true);
+
+  const list = await request(app).get('/api/journeys?sessionId=integration-session').expect(200);
+  assert.equal(list.body.meta.count, 1);
+  assert.equal(list.body.data[0].stopsCount, created.body.data.orderedStops.length);
+  assert.equal('orderedStops' in list.body.data[0], false);
+
+  const active = await request(app).patch(`/api/journeys/${created.body.data.id}/status`).send({ status: 'active' }).expect(200);
+  assert.equal(active.body.data.status, 'active');
+  const completed = await request(app).patch(`/api/journeys/${created.body.data.id}/status`).send({ status: 'completed' }).expect(200);
+  assert.equal(completed.body.data.status, 'completed');
+  const archived = await request(app).patch(`/api/journeys/${created.body.data.id}/status`).send({ status: 'archived' }).expect(200);
+  assert.equal(archived.body.data.status, 'archived');
+});
+
+test('guided journey mode starts, progresses through stops, and blocks archived changes', async () => {
+  const preferences = {
+    selectedDate: '2026-09-12',
+    startLocation: 'Damascus Gate',
+    availableHours: 2,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['walking', 'culture'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    sessionId: 'guide-session',
+  };
+  const created = await request(app).post('/api/journeys').send(preferences).expect(201);
+  const journeyId = created.body.data.id;
+  const [firstStop, secondStop] = created.body.data.orderedStops;
+
+  const started = await request(app).post(`/api/journeys/${journeyId}/start`).expect(200);
+  assert.equal(started.body.data.journey.status, 'active');
+  assert.equal(started.body.data.currentStop.placeId, firstStop.placeId);
+  assert(started.body.data.currentStop.guideContent.shortDescription);
+
+  const visited = await request(app).post(`/api/journeys/${journeyId}/stops/${firstStop.placeId}/visit`).expect(200);
+  assert.equal(visited.body.data.journey.visitedCount, 1);
+  assert.equal(visited.body.data.currentStop.placeId, secondStop.placeId);
+
+  const skipped = await request(app).post(`/api/journeys/${journeyId}/stops/${secondStop.placeId}/skip`).expect(200);
+  assert.equal(skipped.body.data.journey.skippedCount, 1);
+
+  const completed = await request(app).post(`/api/journeys/${journeyId}/complete`).expect(200);
+  assert.equal(completed.body.data.journey.status, 'completed');
+
+  await request(app).post(`/api/journeys/${journeyId}/stops/not-a-stop/visit`).expect(400);
+  await request(app).patch(`/api/journeys/${journeyId}/status`).send({ status: 'archived' }).expect(200);
+  await request(app).post(`/api/journeys/${journeyId}/start`).expect(409, {
+    error: { code: 'JOURNEY_ARCHIVED', message: 'Archived journey cannot be modified' },
+  });
+});
+
+test('passport tracks visited stops, completion stamps, challenges, and local impact', async () => {
+  await request(app).get('/api/passport').expect(400, {
+    error: { code: 'PASSPORT_IDENTIFIER_REQUIRED', message: 'Passport requires userId or sessionId' },
+  });
+  const empty = await request(app).get('/api/passport?sessionId=passport-session').expect(200);
+  assert.equal(empty.body.data.stamps.length, 0);
+
+  const preferences = {
+    selectedDate: '2026-09-12',
+    startLocation: 'Damascus Gate',
+    availableHours: 3,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['walking', 'culture', 'food'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    sessionId: 'passport-session',
+  };
+  const created = await request(app).post('/api/journeys').send(preferences).expect(201);
+  const journeyId = created.body.data.id;
+  const [firstStop, secondStop] = created.body.data.orderedStops;
+  await request(app).post(`/api/journeys/${journeyId}/start`).expect(200);
+  const firstVisit = await request(app).post(`/api/journeys/${journeyId}/stops/${firstStop.placeId}/visit`).expect(200);
+  assert(firstVisit.body.data.achievements.earned.length > 0);
+  const repeatVisit = await request(app).post(`/api/journeys/${journeyId}/stops/${firstStop.placeId}/visit`).expect(200);
+  assert.equal(repeatVisit.body.data.achievements.earned.length, 0);
+  await request(app).post(`/api/journeys/${journeyId}/stops/${secondStop.placeId}/visit`).expect(200);
+  const completed = await request(app).post(`/api/journeys/${journeyId}/complete`).expect(200);
+  assert(completed.body.data.completionAchievements.earned.some(stamp => stamp.type === 'journey_completed'));
+
+  const passport = await request(app).get('/api/passport?sessionId=passport-session').expect(200);
+  assert(passport.body.data.stamps.some(stamp => stamp.type === 'place_visit'));
+  assert(passport.body.data.stamps.some(stamp => stamp.type === 'journey_completed'));
+  assert.equal(passport.body.data.completedJourneysCount, 1);
+  assert(passport.body.data.visitedPlacesCount >= 2);
+  assert(passport.body.data.localImpact.localStopsVisited >= 1);
+  assert(passport.body.data.localImpact.score > 0);
+  assert(passport.body.data.challenges.some(challenge => challenge.id === 'journey-1' && challenge.completed));
+
+  const challenges = await request(app).get('/api/passport/challenges').expect(200);
+  assert(challenges.body.data.some(challenge => challenge.id === 'market-local'));
+  const recalculated = await request(app).post('/api/passport/recalculate').send({ sessionId: 'passport-session' }).expect(200);
+  assert.equal(recalculated.body.data.completedJourneysCount, 1);
+});
+
+test('admin manages places, route edges, and data quality', async () => {
+  const summary = await request(app).get('/api/admin/summary').expect(200);
+  assert(summary.body.data.totalPlaces >= 5);
+  const quality = await request(app).get('/api/admin/quality').expect(200);
+  assert(Number.isInteger(quality.body.data.warningsCount));
+  const list = await request(app).get('/api/admin/places').expect(200);
+  assert(list.body.data.some(place => place.slug === 'demo-market-lane'));
+
+  const payload = {
+    slug: 'admin-demo-crafts-stop',
+    name: { ar: 'Ù…Ø­Ø·Ø© Ø­Ø±Ù ØªØ¬Ø±ÙŠØ¨ÙŠØ©', en: 'Admin Demo Crafts Stop' },
+    description: { ar: 'Ù…Ø­Ø·Ø© ØªØ¬Ø±ÙŠØ¨ÙŠØ© Ù„Ù„Ø­Ø±Ù.', en: 'A demo crafts stop created from admin tools.' },
+    category: 'market',
+    interests: ['culture', 'walking'],
+    visitMinutes: 18,
+    costMinor: 0,
+    currency: 'ILS',
+    coordinates: [35.235, 31.776],
+    wheelchairFriendly: true,
+    stepFree: true,
+    accessibilityNotes: 'Demo accessible admin stop.',
+    localImpact: true,
+    localImpactCategory: 'crafts',
+    localTip: { ar: 'ØªØ¬Ø±Ø¨Ø© Ø­Ø±ÙÙŠØ© Ù…Ø­Ù„ÙŠØ©.', en: 'Demo tip: look for local craft makers.' },
+    published: false,
+    guideContent: { language: 'en', shortText: 'Admin guide short text.', detailedText: 'Admin guide story text.' },
+  };
+  const created = await request(app).post('/api/admin/places').send(payload).expect(201);
+  assert.equal(created.body.data.slug, payload.slug);
+  await request(app).post('/api/admin/places').send(payload).expect(409);
+  const updated = await request(app).patch(`/api/admin/places/${created.body.data.id}`).send({ visitMinutes: 22, guideStoryText: 'Updated story.' }).expect(200);
+  assert.equal(updated.body.data.visitMinutes, 22);
+  const published = await request(app).patch(`/api/admin/places/${created.body.data.id}/publish`).send({ published: true }).expect(200);
+  assert.equal(published.body.data.published, true);
+
+  const adminPlace = await database.models.Place.findOne({ slug: payload.slug }).lean();
+  const existingPlace = await database.models.Place.findOne({ slug: 'demo-viewpoint' }).lean();
+  const route = await request(app).post('/api/admin/routes').send({
+    fromPlaceId: existingPlace._id.toString(),
+    toPlaceId: adminPlace._id.toString(),
+    walkingMinutes: 6,
+    distanceMeters: 320,
+    accessibilityStatus: 'verified_accessible',
+    accessibilityNotes: 'Admin route note.',
+  }).expect(201);
+  assert.equal(route.body.data.walkingMinutes, 6);
+  await request(app).patch(`/api/admin/routes/${route.body.data.id}`).send({ walkingMinutes: 7 }).expect(200);
+  await request(app).delete(`/api/admin/routes/${route.body.data.id}`).expect(200);
+
+  const archived = await request(app).delete(`/api/admin/places/${created.body.data.id}`).expect(200);
+  assert.equal(archived.body.data.archived, true);
+  await request(app).patch('/api/admin/places/not-an-id').send({}).expect(400);
+  await request(app).patch(`/api/admin/places/${new mongoose.Types.ObjectId()}`).send({ visitMinutes: 5 }).expect(404);
 });
