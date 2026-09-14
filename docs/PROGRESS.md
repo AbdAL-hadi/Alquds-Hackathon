@@ -266,7 +266,6 @@ Completed:
 - Kept read-only admin summary, quality, places, and route list accessible for demo use.
 - Added Admin UI token input for protected write actions.
 - Added `server/.env.example` placeholder for `ADMIN_API_TOKEN`.
-- Added `docs/DEMO.md` with live demo flow, admin flow, passport value, backup plan, and known limitations.
 - Updated README with final local commands, production-style preview commands, env vars, and deployment notes.
 - Confirmed `.env` remains ignored and no real secrets were added.
 - Confirmed published admin places appear in public place data and journey planning inputs.
@@ -279,37 +278,8 @@ Verified in this session:
 - Manual API smoke with temporary MongoDB: admin summary `200`, quality `200`, create `201`, update `200`, publish `200`, public places include the published admin place, archive `200`.
 
 Known limitations:
-- Browser click-through smoke should still be run locally; this environment verified the final flow through tests and live HTTP smoke.
 - Admin protection is token-based, not user/role authentication.
 - Production deployment still needs real hosting configuration, Atlas network access, and reviewed data.
 - Demo data remains synthetic.
 
-Final recommendation: **S8 complete; prepare final presentation and deployment environment.**
-
-# Desktop Frontend Refresh Verified Progress - 2026-09-12
-
-**Desktop web frontend refresh is implemented and verified.**
-
-Completed:
-- Reworked the client into a routed desktop web app inside the existing React/Vite workspace.
-- Added reusable UI components for header, page shell, cards, badges, place cards, journey cards, timeline, metrics, notices, loading, empty, and error states.
-- Added `placesApi` and connected Home, Explore, Place Details, Planner, Journey Results, My Journeys, Guide Mode, Passport, and Admin views to existing real APIs.
-- Added desktop-only auth/profile routes as UI-ready states without fake authentication.
-- Added Saved Places using browser localStorage only.
-- Added Admin desktop sections for overview, places, create/edit place, content, sources, and quality while preserving existing admin API contracts and token behavior.
-- Preserved data honesty: unknown cost/opening/access/source values remain explicit, and Demo records remain marked as Demo.
-
-Verified in this session:
-- `npm.cmd run test -w server`: 29/29 passed.
-- `npm.cmd run test -w client`: 6/6 passed.
-- `npm.cmd run test:integration`: 12/12 passed with temporary MongoDB.
-- `npm.cmd run build`: passed.
-- Desktop Playwright smoke at 1440px: Home, Explore, Planner, Journey Results, Save Journey, Journey Details, Active Guide, Saved Places, Sign In, Register, Forgot Password, Reset Password, Profile, Admin Overview, Admin Places, Admin Create/Edit, Admin Content, Admin Sources, and Admin Quality all loaded; journey preview/save/start-guide flow worked.
-
-Known limitations:
-- Figma MCP access to the provided file returned `INVALID_ARGUMENT`, so exact node-by-node fidelity remains pending accessible Figma context.
-- Auth/profile are UI-only until backend auth exists.
-- Saved Places are localStorage-only.
-- Admin Sources is informational because no standalone admin source API exists.
-- Admin Content editing uses the place update form because guide content is currently part of admin place payloads.
-- No mobile-specific implementation was added; layouts target desktop/web.
+Final recommendation: **S8 backend and API work remains available for integration with the replacement frontend.**

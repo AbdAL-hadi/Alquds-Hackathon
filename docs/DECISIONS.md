@@ -76,16 +76,6 @@
 # S8 - 2026-09-12
 
 - Admin write protection is optional and environment-based. When `ADMIN_API_TOKEN` is configured, admin write endpoints require the `X-Admin-Token` header; read-only admin summary, quality, place list, and route list endpoints remain open for local demos.
-- The admin token is entered manually in the Admin UI for write actions and is not stored in a client environment variable. No `VITE_` secret is introduced.
+- No `VITE_` secret is introduced; the replacement frontend must keep admin credentials out of its build.
 - S8 is final polish and deployment readiness, not new product scope. Existing deterministic planner, guide, passport, and admin data logic remain unchanged except for final hardening.
 - Deployment documentation favors explicit environment setup: server `MONGODB_URI`, optional `ADMIN_API_TOKEN`, Vite proxy assumptions, MongoDB Atlas network/user setup, and local production preview commands.
-- `docs/DEMO.md` is the canonical live-demo script, including the backup plan for temporary MongoDB and the known limitations to state during presentation.
-
-# Desktop Frontend Refresh - 2026-09-12
-
-- The frontend now uses a lightweight History API router rather than adding a routing dependency. This keeps the client dependency surface unchanged while supporting desktop URLs for Home, Explore, Planner, Journey Results, My Journeys, Guide, Saved Places, Profile, Auth, Passport, and Admin sections.
-- Figma MCP access to the provided file key returned `INVALID_ARGUMENT`, so the implementation follows the supplied design language and required node list but does not claim pixel-perfect fidelity. Exact Figma matching should be revisited when a node-specific accessible Figma URL or file permissions are available.
-- Public data pages never invent missing values. Costs, opening hours, access facts, source data, and verification status remain explicitly unknown or demo when the API does not provide verified data.
-- Authentication and profile routes are UI-ready only. They do not create fake users, store fake JWTs, or persist passwords.
-- Saved Places uses localStorage only because there is no saved-place backend. This keeps the UI useful without introducing unsupported persistence contracts.
-- Admin content editing is routed through the existing admin place update flow because the backend currently exposes guide content through place create/update payloads, not a standalone content endpoint. Admin Sources remains informational until a Source management API exists.

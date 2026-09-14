@@ -17,12 +17,10 @@
     "build": "npm run build -w client",
     "test": "npm run test -w server && npm run test -w client",
     "test:integration": "node --test --test-concurrency=1 server/integration/*.test.js",
-    "test:e2e": "playwright test",
     "db:seed": "npm run db:seed -w server",
     "db:temporary": "node scripts/temporary-mongo.js"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
     "concurrently": "^10.0.5",
     "mongodb-memory-server": "^11.2.0",
     "supertest": "^7.2.2"

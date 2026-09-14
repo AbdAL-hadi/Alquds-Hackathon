@@ -1,5 +1,7 @@
 # QudsPath — المرحلتان S0 وS1
 
+> The legacy frontend was removed. `client` currently contains only a clean mobile-first shell; the existing API helpers and server remain ready for incremental integration with the new Figma Make interface.
+
 مرشد شخصي لزيارة القدس. تؤسس هذه النسخة React وExpress وMongoDB، وتضيف طبقة بيانات الأماكن والمسارات والمصادر والمحتوى وPlaces API حقيقية. الرحلات والخرائط والمصادقة والذكاء الاصطناعي خارج نطاقها.
 
 ## المتطلبات والتثبيت
@@ -104,14 +106,11 @@ curl -i http://127.0.0.1:3001/api/health
 npm run build
 npm test
 npm run test:integration
-npx playwright install chromium
-npm run test:e2e
 ```
 
 - `build`: ينتج `client/dist`.
 - `test`: اختبارات health معزولة تحقن حالة DB، وتتحقق من `200/503` والتحولات والأخطاء وعدم تسريب التفاصيل؛ بالإضافة إلى اختبار apiClient عبر HTTP محلي للنجاح والفشل والمهلة. **هذه وحدها لا تثبت اتصال MongoDB حقيقيًا**.
 - `test:integration`: يشغّل `mongod` حقيقيًا مؤقتًا ويختبر عدم توفره أولًا، ثم الاتصال التلقائي، ثم إيقافه، ثم استعادته. تنزيل binary أول مرة مطلوب، ولا تُستخدم قاعدة المستخدم أو بياناته.
-- `test:e2e`: يحتاج Chromium والمنافذ **5173 و3001 فارغة**، لذا أوقف `npm run dev` أولًا. يشغّل Vite وExpress وMongoDB مؤقتة، ويفحص واجهة الهاتف عبر proxy الحقيقي، وفشل DB واستعادتها ثم توقف الخادم. اختبار المهلة فقط يحاكي استجابة لا تنتهي. الصور في `test-results/`.
 - لمعاينة البناء: شغّل API باستخدام `npm start -w server`، ثم `npm run preview -w client` وافتح http://127.0.0.1:4173. يعمل proxy هنا أيضًا. هذه معاينة محلية، وليست إعداد نشر.
 
 ## معالجة المشاكل
@@ -334,57 +333,9 @@ Deployment notes:
 - For MongoDB Atlas, set network access/allowed IPs for the server environment and use a least-privileged database user.
 - Do not put MongoDB credentials or admin tokens in `VITE_` or client env vars.
 
-Demo script: see [docs/DEMO.md](docs/DEMO.md).
-
 Final known limitations:
 
 - Demo content is synthetic and should be reviewed before production.
 - Admin auth is token-based, not role-based.
 - No GPS, maps, payments, AI generation, or external data providers are used.
 - Local impact is an educational estimate from stored metadata.
-
-# Desktop Frontend Refresh
-
-The client now uses a desktop-first routed React interface inside the existing Vite workspace. It keeps all S0-S8 APIs and adds practical web routes:
-
-```sh
-/
-/about
-/places
-/places/:id
-/planner
-/journey
-/journey/active
-/journeys
-/saved
-/passport
-/profile
-/signin
-/register
-/forgot-password
-/reset-password
-/admin
-/admin/places
-/admin/places/new
-/admin/places/:id/edit
-/admin/content
-/admin/sources
-/admin/quality
-```
-
-Real API-backed pages:
-
-- Home featured places, Explore, and Place Details use `GET /api/places`.
-- Planner and Journey Results use `POST /api/journeys/preview` and `POST /api/journeys`.
-- My Journeys and Guide Mode use the saved journey and guide APIs.
-- Passport uses the passport APIs.
-- Admin Overview, Places, Create/Edit, Content visibility, routes summary, and Quality use existing admin APIs.
-
-UI-only or local-only pages:
-
-- Auth pages are visual only: **AUTH UI READY - BACKEND AUTH PENDING**.
-- Profile is visual/read-only until user/profile APIs exist.
-- Saved Places uses browser localStorage only; no backend persistence is added.
-- Admin Sources has an informational state because no standalone admin source endpoint exists yet.
-
-Admin write actions still use `X-Admin-Token` only when the server has `ADMIN_API_TOKEN` configured. Never put that token in a `VITE_` variable.
