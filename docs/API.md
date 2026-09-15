@@ -132,3 +132,37 @@ GET /api/places/68c000000000000000000001
 ```
 
 تعارض مفتاح فريد يعاد بأمان كـ`409 DUPLICATE_RESOURCE` دون تفاصيل MongoDB الداخلية.
+## `POST /api/routes/directions`
+
+Returns live walking directions from OpenRouteService when `ORS_API_KEY` is configured on the server. The ORS key is never accepted from, or returned to, the browser. This endpoint does not require MongoDB readiness.
+
+Request:
+
+```json
+{
+  "start": { "longitude": 35.23028, "latitude": 31.78153 },
+  "end": { "longitude": 35.23204, "latitude": 31.77865 },
+  "waypoints": [],
+  "profile": "foot-walking"
+}
+```
+
+Only `foot-walking` is currently allowed. Coordinates must be longitude/latitude pairs within normal WGS84 bounds.
+
+Success:
+
+```json
+{
+  "data": {
+    "profile": "foot-walking",
+    "distanceMeters": 420,
+    "durationSeconds": 360,
+    "geometry": { "type": "LineString", "coordinates": [] },
+    "segments": [],
+    "instructions": [],
+    "source": "openrouteservice"
+  }
+}
+```
+
+Clean errors include `400 INVALID_DIRECTIONS_REQUEST`, `503 ORS_NOT_CONFIGURED`, `429 ORS_RATE_LIMITED`, `502 ORS_AUTH_FAILED`/`ORS_UNAVAILABLE`, and `504 ORS_TIMEOUT`. Provider stack traces, raw provider bodies, Authorization headers, and API keys are not returned.

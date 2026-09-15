@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import RouteMap from './components/RouteMap.jsx';
 
 const STOPS = [
   {
@@ -42,8 +43,16 @@ const STOPS = [
   },
 ];
 
-export default function JourneyOverview({ onBack, onAdjust, onStart }) {
+export default function JourneyOverview({ journey, onBack, onAdjust, onStart }) {
   const [openStop, setOpenStop] = useState(null);
+  const stops = journey?.orderedStops?.length ? journey.orderedStops : STOPS.map((stop) => ({
+    placeId: String(stop.num),
+    slug: stop.name,
+    name: { en: stop.name },
+    visitMinutesEstimate: Number.parseInt(stop.visitTime, 10) || 0,
+  }));
+  const totalDistance = journey?.distanceMeters ? `${(journey.distanceMeters / 1000).toFixed(1)} km` : 'Estimated';
+  const totalDuration = journey?.estimatedTotalDurationMinutes ? `${journey.estimatedTotalDurationMinutes} min` : '2 hr 45 min';
 
   return (
     <section className="overview-screen" aria-labelledby="overview-title">
@@ -52,14 +61,14 @@ export default function JourneyOverview({ onBack, onAdjust, onStart }) {
           <BackIcon />
           Routes
         </button>
-        <JerusalemMap />
+        {journey ? <RouteMap geometry={journey.geometry} stops={journey.orderedStops} progress={journey.progress} className="overview-leaflet" /> : <JerusalemMap />}
         <article className="overview-title-card">
           <p>Your route</p>
-          <h1 id="overview-title">Old City<br /><span>Circuit</span></h1>
+          <h1 id="overview-title">{journey?.orderedStops?.[0]?.name?.en || 'Old City'}<br /><span>Circuit</span></h1>
           <div className="overview-inline-stats">
-            <span><ClockIcon />2 hr 45 min</span>
-            <span><WalkIcon />2.1 km</span>
-            <span><PinIcon />5 stops</span>
+            <span><ClockIcon />{totalDuration}</span>
+            <span><WalkIcon />{totalDistance}</span>
+            <span><PinIcon />{stops.length} stops</span>
           </div>
         </article>
       </div>
@@ -78,13 +87,13 @@ export default function JourneyOverview({ onBack, onAdjust, onStart }) {
 
         <p className="overview-section-label">Journey timeline</p>
         <div className="timeline">
-          {STOPS.map((stop, index) => (
+          {stops.map((stop, index) => (
             <TimelineStop
-              key={stop.num}
-              stop={stop}
-              isLast={index === STOPS.length - 1}
-              isOpen={openStop === stop.num}
-              onToggle={() => setOpenStop(openStop === stop.num ? null : stop.num)}
+              key={stop.placeId || stop.num}
+              stop={normalizeStop(stop, index)}
+              isLast={index === stops.length - 1}
+              isOpen={openStop === (stop.placeId || stop.num)}
+              onToggle={() => setOpenStop(openStop === (stop.placeId || stop.num) ? null : (stop.placeId || stop.num))}
             />
           ))}
         </div>
@@ -101,6 +110,18 @@ export default function JourneyOverview({ onBack, onAdjust, onStart }) {
       </footer>
     </section>
   );
+}
+
+function normalizeStop(stop, index) {
+  if (stop.num) return stop;
+  return {
+    num: index + 1,
+    name: stop.name?.en || stop.slug || `Stop ${index + 1}`,
+    sub: stop.name?.ar || stop.category || 'Journey stop',
+    visitTime: `${stop.visitMinutesEstimate || 0} min`,
+    why: stop.estimateNotes?.join(' ') || 'This stop matches your selected journey preferences.',
+    walk: [`${stop.travelFromPreviousMinutesEstimate || 0} min walk`, 'Estimated segment', 'Live accessibility is not verified'],
+  };
 }
 
 function SummaryItem({ icon, label, value, muted }) {

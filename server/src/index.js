@@ -5,6 +5,7 @@ import { createAdminRepository } from './repositories/adminRepository.js';
 import { createJourneyRepository } from './repositories/journeyRepository.js';
 import { createPassportRepository } from './repositories/passportRepository.js';
 import { createPlaceRepository } from './repositories/placeRepository.js';
+import { createOrsService } from './services/orsService.js';
 
 let config;
 try { config = readConfig(); } catch (error) {
@@ -18,6 +19,7 @@ const app = createApp({
   journeyRepository: createJourneyRepository(database.models),
   passportRepository: createPassportRepository(database.models),
   adminRepository: createAdminRepository(database.models),
+  routeService: createOrsService(config),
   adminApiToken: config.adminApiToken,
 });
 const server = app.listen(config.port, config.host, () => {

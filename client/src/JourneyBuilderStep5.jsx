@@ -6,7 +6,7 @@ const DEPTHS = [
   { id: 'deep', label: 'Deep Dive', sub: 'A richer historical and cultural experience.', mins: '~10 min' },
 ];
 
-export default function JourneyBuilderStep5({ onBack, onContinue }) {
+export default function JourneyBuilderStep5({ onBack, onContinue, error }) {
   const [lang, setLang] = useState('english');
   const [depth, setDepth] = useState('standard');
   const [audioOn, setAudioOn] = useState(true);
@@ -125,6 +125,7 @@ export default function JourneyBuilderStep5({ onBack, onContinue }) {
           <CompassIcon />
           Build My Journey
         </button>
+        {error && <p className="form-error">{error}</p>}
         <p>We'll build a route shaped around everything you've told us.</p>
       </footer>
     </section>

@@ -3,8 +3,9 @@ import { createAdminRouter } from './routes/admin.js';
 import { createJourneysRouter } from './routes/journeys.js';
 import { createPassportRouter } from './routes/passport.js';
 import { createPlacesRouter } from './routes/places.js';
+import { createRoutesRouter } from './routes/routes.js';
 
-export function createApp({ isDatabaseReady, placeRepository = {}, journeyRepository = {}, passportRepository = {}, adminRepository = {}, adminApiToken = '' }) {
+export function createApp({ isDatabaseReady, placeRepository = {}, journeyRepository = {}, passportRepository = {}, adminRepository = {}, routeService = {}, adminApiToken = '' }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
@@ -19,7 +20,8 @@ export function createApp({ isDatabaseReady, placeRepository = {}, journeyReposi
     });
   });
   app.use('/api/places', createPlacesRouter({ isDatabaseReady, placeRepository }));
-  app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository }));
+  app.use('/api/routes', createRoutesRouter({ routeService }));
+  app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService }));
   app.use('/api/passport', createPassportRouter({ isDatabaseReady, passportRepository }));
   app.use('/api/admin', createAdminRouter({ isDatabaseReady, adminRepository, adminApiToken }));
 

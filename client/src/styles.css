@@ -5233,6 +5233,113 @@ button:focus-visible {
   direction: rtl;
 }
 
+.map-panel,
+.route-map,
+.map-fallback {
+  overflow: hidden;
+  min-height: 220px;
+  border: 1px solid rgba(28,36,33,.08);
+  border-radius: 8px;
+  background: #e8dfcb;
+}
+
+.leaflet-panel-map,
+.leaflet-route-map {
+  width: 100%;
+  height: 240px;
+}
+
+.overview-leaflet .leaflet-route-map,
+.journey-real-map .leaflet-route-map {
+  height: 210px;
+}
+
+.active-leaflet-map {
+  border-width: 0;
+  border-radius: 0;
+}
+
+.active-leaflet-map .leaflet-route-map {
+  height: 232px;
+}
+
+.map-fallback {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 18px;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.map-fallback strong {
+  color: var(--color-green-primary);
+}
+
+.leaflet-container {
+  font-family: inherit;
+}
+
+.manual-map-picker {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.manual-map-picker p,
+.location-note,
+.arrival-note,
+.form-error {
+  margin: 8px 2px 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.location-note--error,
+.form-error {
+  color: #a33a2b;
+}
+
+.location-note--warning,
+.arrival-note {
+  color: var(--color-green-primary);
+  font-weight: 700;
+}
+
+.instructions-card {
+  padding: 14px;
+  border: 1px solid rgba(28,36,33,.08);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.instructions-card summary {
+  cursor: pointer;
+  color: var(--color-green-primary);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.instructions-card ol {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+
+.instructions-card li {
+  color: var(--color-text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.instructions-card small {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;

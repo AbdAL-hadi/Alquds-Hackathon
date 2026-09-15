@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import InteractiveMap from './components/InteractiveMap.jsx';
+import { getCurrentLocation } from './services/geolocation.js';
 
 const TIME_OPTIONS = [
   { id: '1-2h', label: '1-2 hours', sub: 'A focused visit to a few key places' },
@@ -10,32 +12,78 @@ const TIME_OPTIONS = [
 
 const START_OPTIONS = [
   { id: 'location', label: 'Use my location', icon: LocationIcon },
-  { id: 'damascus', label: 'Damascus Gate', icon: GateIcon },
-  { id: 'jaffa', label: 'Jaffa Gate', icon: GateIcon },
+  { id: 'damascus', label: 'Damascus Gate', icon: GateIcon, coordinates: { longitude: 35.22962, latitude: 31.78212 } },
+  { id: 'jaffa', label: 'Jaffa Gate', icon: GateIcon, coordinates: { longitude: 35.22714, latitude: 31.77667 } },
   { id: 'manual', label: 'Choose on map', icon: MapPinIcon },
 ];
 
 const DEST_OPTIONS = [
-  'Damascus Gate',
-  'Jaffa Gate',
-  'Zion Gate',
-  "Lions' Gate",
-  'Western Wall',
+  { label: 'Damascus Gate', coordinates: { longitude: 35.22962, latitude: 31.78212 } },
+  { label: 'Jaffa Gate', coordinates: { longitude: 35.22714, latitude: 31.77667 } },
+  { label: 'Zion Gate', coordinates: { longitude: 35.22942, latitude: 31.77257 } },
+  { label: "Lions' Gate", coordinates: { longitude: 35.23652, latitude: 31.78002 } },
+  { label: 'Western Wall', coordinates: { longitude: 35.23449, latitude: 31.77672 } },
 ];
+
+const TIME_HOURS = Object.freeze({ '1-2h': 2, half: 4, full: 8, '2plus': 12 });
 
 export default function JourneyBuilderStep1({ onBack, onContinue }) {
   const [timeOption, setTimeOption] = useState(null);
   const [customHours, setCustomHours] = useState(3);
   const [startOption, setStartOption] = useState(null);
+  const [startCoordinates, setStartCoordinates] = useState(null);
+  const [locationState, setLocationState] = useState({ status: 'idle', message: '', accuracyMeters: null });
   const [hasDestination, setHasDestination] = useState(false);
   const [destination, setDestination] = useState(null);
   const [destQuery, setDestQuery] = useState('');
 
-  const canContinue = timeOption && startOption;
+  const canContinue = Boolean(timeOption && startOption && locationState.status !== 'loading'
+    && (startOption !== 'manual' || startCoordinates)
+    && (startOption !== 'location' || startCoordinates));
   const filteredDest = useMemo(() => {
     const query = destQuery.trim().toLowerCase();
-    return DEST_OPTIONS.filter((name) => !query || name.toLowerCase().includes(query));
+    return DEST_OPTIONS.filter((item) => !query || item.label.toLowerCase().includes(query));
   }, [destQuery]);
+
+  const selectStart = async (option) => {
+    setStartOption(option.id);
+    setLocationState({ status: 'idle', message: '', accuracyMeters: null });
+    if (option.coordinates) {
+      setStartCoordinates(option.coordinates);
+      return;
+    }
+    if (option.id === 'manual') {
+      setStartCoordinates(null);
+      return;
+    }
+    if (option.id === 'location') {
+      setLocationState({ status: 'loading', message: 'Requesting your current location...', accuracyMeters: null });
+      try {
+        const position = await getCurrentLocation();
+        setStartCoordinates({ longitude: position.longitude, latitude: position.latitude });
+        setLocationState({
+          status: position.accuracyMeters && position.accuracyMeters > 75 ? 'warning' : 'ready',
+          message: position.accuracyMeters && position.accuracyMeters > 75 ? 'Location found, but GPS accuracy is low.' : 'Current location ready.',
+          accuracyMeters: position.accuracyMeters,
+        });
+      } catch (error) {
+        setStartCoordinates(null);
+        setLocationState({ status: 'error', message: error.message || 'Location is not available.', accuracyMeters: null });
+      }
+    }
+  };
+
+  const continueWithSelection = () => {
+    const selectedStart = START_OPTIONS.find(option => option.id === startOption);
+    const destinationOption = DEST_OPTIONS.find(item => item.label === destination);
+    onContinue?.({
+      availableHours: timeOption === 'custom' ? customHours : TIME_HOURS[timeOption],
+      startLocation: selectedStart?.label || 'Selected map point',
+      startCoordinates,
+      destination: destinationOption || null,
+      destinationCoordinates: destinationOption?.coordinates || null,
+    });
+  };
 
   return (
     <section className="builder-screen" aria-labelledby="builder-step-title">
@@ -107,7 +155,7 @@ export default function JourneyBuilderStep1({ onBack, onContinue }) {
                 <div key={option.id}>
                   <OptionRow
                     selected={startOption === option.id}
-                    onSelect={() => setStartOption(option.id)}
+                    onSelect={() => selectStart(option)}
                     label={option.label}
                     icon={<Icon active={startOption === option.id} />}
                   />
@@ -116,6 +164,24 @@ export default function JourneyBuilderStep1({ onBack, onContinue }) {
               );
             })}
           </OptionGroup>
+          {locationState.message && (
+            <p className={`location-note location-note--${locationState.status}`}>
+              {locationState.message}
+              {locationState.accuracyMeters ? ` Accuracy: ${locationState.accuracyMeters} m.` : ''}
+            </p>
+          )}
+          {startOption === 'manual' && (
+            <div className="manual-map-picker">
+              <InteractiveMap
+                selected={startCoordinates}
+                onChoose={(coordinates) => {
+                  setStartCoordinates(coordinates);
+                  setLocationState({ status: 'ready', message: 'Map starting point selected.', accuracyMeters: null });
+                }}
+              />
+              <p>{startCoordinates ? 'Starting point selected from the map.' : 'Tap the map to choose your starting point.'}</p>
+            </div>
+          )}
         </div>
 
         <div className="destination-card">
@@ -149,19 +215,19 @@ export default function JourneyBuilderStep1({ onBack, onContinue }) {
                 />
               </label>
 
-              {filteredDest.map((name, index) => (
-                <div key={name}>
+              {filteredDest.map((item, index) => (
+                <div key={item.label}>
                   <button
                     type="button"
                     className="destination-option pressable"
                     onClick={() => {
-                      setDestination(name);
-                      setDestQuery(name);
+                      setDestination(item.label);
+                      setDestQuery(item.label);
                     }}
-                    aria-pressed={destination === name}
+                    aria-pressed={destination === item.label}
                   >
-                    <span>{name}</span>
-                    {destination === name && <CheckIcon />}
+                    <span>{item.label}</span>
+                    {destination === item.label && <CheckIcon />}
                   </button>
                   {index < filteredDest.length - 1 && <div className="destination-separator" />}
                 </div>
@@ -175,7 +241,7 @@ export default function JourneyBuilderStep1({ onBack, onContinue }) {
         <button
           type="button"
           className="builder-continue pressable"
-          onClick={canContinue ? onContinue : undefined}
+          onClick={canContinue ? continueWithSelection : undefined}
           aria-disabled={!canContinue}
         >
           Continue

@@ -339,3 +339,29 @@ Final known limitations:
 - Admin auth is token-based, not role-based.
 - No GPS, maps, payments, AI generation, or external data providers are used.
 - Local impact is an educational estimate from stored metadata.
+## Live GPS and ORS routing
+
+QudsPath now supports browser GPS and live walking routes through OpenRouteService (ORS) while keeping the existing static/demo route fallback.
+
+Create a free ORS API key from the OpenRouteService dashboard, then put it only in `server/.env`:
+
+```env
+ORS_API_KEY=your-server-side-key
+ORS_BASE_URL=https://api.openrouteservice.org
+ORS_PROFILE=foot-walking
+ORS_TIMEOUT_MS=10000
+```
+
+Never add `ORS_API_KEY` to `client/.env`, any `VITE_` variable, browser code, logs, committed files, or API responses. The browser calls `/api/routes/directions`; the backend calls ORS with the key.
+
+Local run:
+
+```powershell
+npm.cmd ci
+Copy-Item server\.env.example server\.env
+npm.cmd run db:temporary
+npm.cmd run db:seed
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:5173`. Browser geolocation works on `localhost`/`127.0.0.1` and on HTTPS origins. The app asks for location only after the user selects **Use my location** or starts navigation. If permission is denied, GPS times out, ORS is missing/rate-limited/unavailable, or no live geometry exists, the existing estimated route and static RouteEdge planner remain available with a clear fallback warning.

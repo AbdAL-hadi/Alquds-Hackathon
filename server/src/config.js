@@ -23,5 +23,9 @@ export function readConfig(env = process.env) {
     mongoTimeoutMs: positiveInteger(env.MONGODB_TIMEOUT_MS, 2000, 'MONGODB_TIMEOUT_MS', 10000),
     mongoRetryMs: positiveInteger(env.MONGODB_RETRY_MS, 3000, 'MONGODB_RETRY_MS', 60000),
     adminApiToken: env.ADMIN_API_TOKEN || '',
+    orsApiKey: env.ORS_API_KEY || '',
+    orsBaseUrl: env.ORS_BASE_URL || 'https://api.openrouteservice.org',
+    orsProfile: env.ORS_PROFILE || 'foot-walking',
+    orsTimeoutMs: positiveInteger(env.ORS_TIMEOUT_MS, 10000, 'ORS_TIMEOUT_MS', 30000),
   });
 }

@@ -2,6 +2,7 @@ import express from 'express';
 import { JOURNEY_STATUSES } from '../models/constants.js';
 import { JourneyValidationError, planJourney } from '../services/journeyPlanner.js';
 import { presentJourneyPreview } from '../repositories/journeyRepository.js';
+import { OrsServiceError } from '../services/orsService.js';
 
 function error(res, status, code, message, details) {
   return res.status(status).json({ error: { code, message, ...(details ? { details } : {}) } });
@@ -37,10 +38,53 @@ function sendGuideResult(res, result) {
   return res.status(200).json(result);
 }
 
-async function buildPlan(req, res, journeyRepository) {
+function pointToPair(point) {
+  return Array.isArray(point?.coordinates) ? point.coordinates : null;
+}
+
+function routeWarning(err) {
+  if (err instanceof OrsServiceError && err.code === 'ORS_RATE_LIMITED') {
+    return 'Live route rate limit reached; showing an estimated route.';
+  }
+  return 'Live route unavailable; showing an estimated route.';
+}
+
+async function attachLiveRoute(plan, routeService) {
+  const start = pointToPair(plan.preferences.startCoordinates);
+  const stopPairs = (plan.orderedStops || []).map(stop => pointToPair(stop.location)).filter(Boolean);
+  const destination = pointToPair(plan.preferences.destinationCoordinates) || stopPairs.at(-1);
+  if (!start || !destination || !stopPairs.length || !routeService?.getDirections) return plan;
+  const waypoints = stopPairs.slice(0, -1);
+  try {
+    const liveRoute = await routeService.getDirections({ start, end: destination, waypoints, profile: 'foot-walking' });
+    const liveTravelMinutes = Math.max(0, Math.round(liveRoute.durationSeconds / 60));
+    const visitMinutes = plan.orderedStops.reduce((total, stop) => total + stop.visitMinutesEstimate, 0);
+    return {
+      ...plan,
+      estimatedWalkingTravelMinutes: liveTravelMinutes,
+      estimatedTotalDurationMinutes: visitMinutes + liveTravelMinutes,
+      distanceMeters: Math.round(liveRoute.distanceMeters),
+      durationSeconds: Math.round(liveRoute.durationSeconds),
+      geometry: liveRoute.geometry,
+      routeSource: liveRoute.source,
+      routeUpdatedAt: new Date(),
+      estimatesAreApproximate: false,
+    };
+  } catch (err) {
+    return {
+      ...plan,
+      warnings: [...new Set([...(plan.warnings || []), routeWarning(err)])],
+      estimatesAreApproximate: true,
+      routeSource: 'static-estimate',
+    };
+  }
+}
+
+async function buildPlan(req, res, journeyRepository, routeService) {
   try {
     const planningData = await journeyRepository.getPlanningData();
-    return planJourney(req.body, planningData);
+    const plan = planJourney(req.body, planningData);
+    return attachLiveRoute(plan, routeService);
   } catch (err) {
     if (err instanceof JourneyValidationError) {
       validationError(res, err);
@@ -50,19 +94,19 @@ async function buildPlan(req, res, journeyRepository) {
   }
 }
 
-export function createJourneysRouter({ isDatabaseReady, journeyRepository }) {
+export function createJourneysRouter({ isDatabaseReady, journeyRepository, routeService }) {
   const router = express.Router();
 
   router.post('/preview', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
-    const plan = await buildPlan(req, res, journeyRepository);
+    const plan = await buildPlan(req, res, journeyRepository, routeService);
     if (!plan) return;
     res.status(200).json({ data: presentJourneyPreview(plan) });
   });
 
   router.post('/', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
-    const plan = await buildPlan(req, res, journeyRepository);
+    const plan = await buildPlan(req, res, journeyRepository, routeService);
     if (!plan) return;
     const saved = await journeyRepository.createFromPlan(plan);
     res.status(201).json(saved);

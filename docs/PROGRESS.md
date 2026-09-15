@@ -283,3 +283,22 @@ Known limitations:
 - Demo data remains synthetic.
 
 Final recommendation: **S8 backend and API work remains available for integration with the replacement frontend.**
+# Live GPS + ORS routing - 2026-09-15
+
+Implemented:
+- Added server-side ORS configuration and `POST /api/routes/directions`.
+- Added `server/src/services/orsService.js` with coordinate validation, timeout handling, normalized GeoJSON, safe provider errors, and no key exposure.
+- Extended `Journey` with optional start/destination coordinates and route summary fields: `distanceMeters`, `durationSeconds`, `geometry`, `routeSource`, and `routeUpdatedAt`.
+- Journey creation preserves the deterministic RouteEdge fallback. When browser coordinates and ORS are available, the saved journey stores live route geometry and distance/duration. When ORS is unavailable, the journey still succeeds with a warning.
+- Added browser geolocation helpers, route API helper, reusable Leaflet route maps, map picking, GPS accuracy display, live active-navigation route refresh, arrival proximity notice, and manual arrival confirmation.
+- Added Leaflet and React Leaflet dependencies.
+
+Verified:
+- `npm.cmd test`: passed, 34 server tests and 10 client tests.
+- `npm.cmd run test:integration`: passed, 12 integration tests.
+- `npm.cmd run build`: passed. Vite reports a chunk-size warning after adding Leaflet.
+
+Remaining limitations:
+- A real ORS key is required for live provider smoke tests.
+- Browser GPS interaction still needs a human/device smoke test because automated Node tests mock geolocation.
+- The current UI flow remains partly prototype-style; the integrated journey path now creates a real saved journey, but not every older static screen has been fully converted to data-driven content.

@@ -19,10 +19,15 @@ import PlaceDetail from './PlaceDetail.jsx';
 import JourneyUpdated from './JourneyUpdated.jsx';
 import JourneyScreen from './JourneyScreen.jsx';
 import QudsStates from './QudsStates.jsx';
+import { saveJourney } from './journeyApi.js';
+import 'leaflet/dist/leaflet.css';
 import './styles.css';
 
 function App() {
   const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : 'home');
+  const [builderData, setBuilderData] = useState({});
+  const [currentJourney, setCurrentJourney] = useState(null);
+  const [builderError, setBuilderError] = useState('');
   const goTab = (tab) => {
     if (tab === 'journey') setView('journey');
     else if (tab === 'passport') setView('passport-tab');
@@ -32,12 +37,44 @@ function App() {
     window.history.replaceState(null, '', window.location.pathname);
     setView('home');
   };
+  const updateBuilder = (patch) => setBuilderData((current) => ({ ...current, ...patch }));
+  const createJourneyFromBuilder = async (patch = {}) => {
+    const next = { ...builderData, ...patch };
+    updateBuilder(patch);
+    setBuilderError('');
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      const response = await saveJourney({
+        selectedDate: today,
+        startLocation: next.startLocation || 'Damascus Gate',
+        startCoordinates: next.startCoordinates || undefined,
+        destinationCoordinates: next.destinationCoordinates || undefined,
+        availableHours: next.availableHours || 3,
+        budgetMinor: 5000,
+        preferredLanguage: 'ar',
+        interests: next.interests?.length ? next.interests : ['walking', 'culture'],
+        accessibilityRequirements: [],
+        pace: 'balanced',
+        sessionId: 'local-demo-session',
+      });
+      setCurrentJourney(response.data);
+      setView('overview');
+    } catch (error) {
+      setBuilderError(error.message || 'Could not create the journey. Check the API and MongoDB.');
+    }
+  };
 
   if (view === 'builder-1') {
     return (
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
-          <JourneyBuilderStep1 onBack={() => setView('home')} onContinue={() => setView('builder-2')} />
+          <JourneyBuilderStep1
+            onBack={() => setView('home')}
+            onContinue={(data) => {
+              updateBuilder(data);
+              setView('builder-2');
+            }}
+          />
         </div>
       </main>
     );
@@ -47,7 +84,13 @@ function App() {
     return (
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
-          <JourneyBuilderStep2 onBack={() => setView('builder-1')} onContinue={() => setView('builder-3')} />
+          <JourneyBuilderStep2
+            onBack={() => setView('builder-1')}
+            onContinue={(data) => {
+              updateBuilder(data);
+              setView('builder-3');
+            }}
+          />
         </div>
       </main>
     );
@@ -77,7 +120,7 @@ function App() {
     return (
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
-          <JourneyBuilderStep5 onBack={() => setView('builder-4')} onContinue={() => setView('generating')} />
+          <JourneyBuilderStep5 onBack={() => setView('builder-4')} onContinue={() => createJourneyFromBuilder()} error={builderError} />
         </div>
       </main>
     );
@@ -108,6 +151,7 @@ function App() {
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
           <JourneyOverview
+            journey={currentJourney}
             onBack={() => setView('recommendation')}
             onAdjust={() => setView('builder-1')}
             onStart={() => setView('active-journey')}
@@ -121,7 +165,12 @@ function App() {
     return (
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
-          <ActiveJourney onBack={() => setView('overview')} onAdjust={() => setView('updated')} onArrive={() => setView('stop')} />
+          <ActiveJourney
+            journey={currentJourney}
+            onBack={() => setView('overview')}
+            onAdjust={() => setView('updated')}
+            onArrive={() => setView('stop')}
+          />
         </div>
       </main>
     );
@@ -141,7 +190,7 @@ function App() {
     return (
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
-          <JourneyScreen onContinue={() => setView('active-journey')} onPlanNew={() => setView('builder-1')} />
+          <JourneyScreen journey={currentJourney} onContinue={() => setView('active-journey')} onPlanNew={() => setView('builder-1')} />
         </div>
         <BottomNav active="journey" onChange={goTab} />
       </main>

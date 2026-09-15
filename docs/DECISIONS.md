@@ -79,3 +79,12 @@
 - No `VITE_` secret is introduced; the replacement frontend must keep admin credentials out of its build.
 - S8 is final polish and deployment readiness, not new product scope. Existing deterministic planner, guide, passport, and admin data logic remain unchanged except for final hardening.
 - Deployment documentation favors explicit environment setup: server `MONGODB_URI`, optional `ADMIN_API_TOKEN`, Vite proxy assumptions, MongoDB Atlas network/user setup, and local production preview commands.
+# Live GPS + ORS routing - 2026-09-15
+
+- ORS is server-only. `ORS_API_KEY` lives in `server/.env`, and the browser only calls `/api/routes/directions`.
+- The only supported provider profile is `foot-walking`; arbitrary client profiles are rejected.
+- Live routing is additive. Missing keys, ORS failures, timeouts, and rate limits do not fail journey creation; the existing deterministic RouteEdge/static estimate remains the fallback.
+- Continuous GPS history is not stored. The app stores only chosen journey start/destination coordinates and the minimum route summary/geometry needed for the journey.
+- Browser location permission is user-triggered only: Step 1 `Use my location` and active navigation `Navigate`.
+- Arrival detection is advisory. The app shows a near-stop notice around 50 meters, but the user must still confirm arrival before the existing visit/passport logic runs.
+- Leaflet/OpenStreetMap is used for browser display; ORS is used for walking route geometry/duration.

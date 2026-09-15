@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import RouteMap from './components/RouteMap.jsx';
 
 const STOPS = [
   ['01', 'Damascus Gate', 'باب العمود', '12 min', 'Completed', 'done'],
@@ -8,7 +9,7 @@ const STOPS = [
   ['05', 'Via Dolorosa', 'طريق الآلام', '18 min', '7 min walk · Mostly level', 'next'],
 ];
 
-export default function JourneyScreen({ onContinue, onPlanNew }) {
+export default function JourneyScreen({ journey, onContinue, onPlanNew }) {
   const [expanded, setExpanded] = useState('03');
   const completed = STOPS.filter((stop) => stop[5] === 'done').length;
 
@@ -29,7 +30,11 @@ export default function JourneyScreen({ onContinue, onPlanNew }) {
         </div>
       </header>
 
-      <RouteMap />
+      {journey ? (
+        <RouteMap geometry={journey.geometry} stops={journey.orderedStops} progress={journey.progress} className="journey-real-map" />
+      ) : (
+        <StaticRouteMap />
+      )}
 
       <div className="journey-route-head">
         <p className="stop-label">Route stops</p>
@@ -69,7 +74,7 @@ export default function JourneyScreen({ onContinue, onPlanNew }) {
   );
 }
 
-function RouteMap() {
+function StaticRouteMap() {
   const points = [[30, 155], [72, 128], [140, 98], [187, 76], [220, 88]];
 
   return (

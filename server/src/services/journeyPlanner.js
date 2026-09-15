@@ -19,6 +19,15 @@ function unique(values) {
   return [...new Set(values)];
 }
 
+function normalizeCoordinateObject(value) {
+  if (!value || typeof value !== 'object') return null;
+  const longitude = Number(value.longitude);
+  const latitude = Number(value.latitude);
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
+  return { type: 'Point', coordinates: [longitude, latitude] };
+}
+
 export function normalizeJourneyPreferences(input = {}) {
   const errors = [];
   const interests = unique(asArray(input.interests));
@@ -30,6 +39,8 @@ export function normalizeJourneyPreferences(input = {}) {
   const preferredLanguage = typeof input.preferredLanguage === 'string' ? input.preferredLanguage : 'ar';
   const selectedDate = input.selectedDate ? new Date(input.selectedDate) : null;
   const startLocation = typeof input.startLocation === 'string' ? input.startLocation.trim() : '';
+  const startCoordinates = normalizeCoordinateObject(input.startCoordinates);
+  const destinationCoordinates = normalizeCoordinateObject(input.destinationCoordinates);
 
   if (!selectedDate || Number.isNaN(selectedDate.getTime())) errors.push({ field: 'selectedDate', message: 'selectedDate must be a valid date' });
   if (!startLocation) errors.push({ field: 'startLocation', message: 'startLocation is required' });
@@ -38,6 +49,8 @@ export function normalizeJourneyPreferences(input = {}) {
   if (!CONTENT_LANGUAGES.includes(preferredLanguage)) errors.push({ field: 'preferredLanguage', message: 'preferredLanguage is invalid' });
   if (!JOURNEY_PACES.includes(pace)) errors.push({ field: 'pace', message: 'pace must be relaxed, balanced, or intensive' });
   if (!interests.length && !categories.length) errors.push({ field: 'interests', message: 'Choose at least one interest or category' });
+  if (input.startCoordinates && !startCoordinates) errors.push({ field: 'startCoordinates', message: 'startCoordinates must include valid longitude and latitude' });
+  if (input.destinationCoordinates && !destinationCoordinates) errors.push({ field: 'destinationCoordinates', message: 'destinationCoordinates must include valid longitude and latitude' });
   for (const interest of interests) if (!PLACE_INTERESTS.includes(interest)) errors.push({ field: 'interests', message: `Unknown interest: ${interest}` });
   for (const category of categories) if (!PLACE_CATEGORIES.includes(category)) errors.push({ field: 'categories', message: `Unknown category: ${category}` });
 
@@ -47,6 +60,8 @@ export function normalizeJourneyPreferences(input = {}) {
     sessionId: input.sessionId || null,
     selectedDate,
     startLocation,
+    startCoordinates,
+    destinationCoordinates,
     availableHours,
     budgetMinor,
     currency: typeof input.currency === 'string' ? input.currency.toUpperCase() : 'ILS',
@@ -205,6 +220,7 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
       placeId: id(place.id ?? place._id),
       slug: place.slug,
       name: place.name,
+      location: place.location || null,
       category: place.category,
       interests: place.interests || [],
       visitMinutesEstimate: place.visitMinutesEstimate,
@@ -232,6 +248,11 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
     estimatedWalkingTravelMinutes: travelMinutesTotal,
     estimatedCostMinor: costTotal,
     estimatesAreApproximate: true,
+    distanceMeters: null,
+    durationSeconds: null,
+    geometry: null,
+    routeSource: 'static-estimate',
+    routeUpdatedAt: null,
     warnings: [...warnings],
     unmetPreferences: [...unmetPreferences],
   };

@@ -1,5 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import NearbyEssentialsSheet from './NearbyEssentialsSheet.jsx';
+import RouteMap from './components/RouteMap.jsx';
+import { distanceMeters, watchLocation } from './services/geolocation.js';
+import { getWalkingDirections } from './services/routesApi.js';
+import { markStopVisited } from './journeyApi.js';
 
 const CONDITIONS = [
   ['Slight incline', 'neutral'],
@@ -9,12 +13,81 @@ const CONDITIONS = [
 ];
 
 const REASONS = ['I have less time', "I'm tired", 'Less walking', 'Skip this stop', 'I want food', 'I need a rest'];
+const ARRIVAL_THRESHOLD_METERS = 50;
+const ROUTE_REFRESH_METERS = 35;
+const ROUTE_REFRESH_MS = 30000;
 
-export default function ActiveJourney({ onBack, onAdjust, onArrive }) {
+export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
   const [navigating, setNavigating] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
   const [minutes, setMinutes] = useState(45);
+  const [currentPosition, setCurrentPosition] = useState(null);
+  const [locationError, setLocationError] = useState('');
+  const [nextRoute, setNextRoute] = useState(null);
+  const [routeError, setRouteError] = useState('');
+  const [arriving, setArriving] = useState(false);
+  const lastRouteRef = useRef({ position: null, time: 0, stopId: null });
+
+  const progress = journey?.progress || { currentStopIndex: 0, visitedStops: [], skippedStops: [] };
+  const stops = journey?.orderedStops || [];
+  const nextStop = stops[progress.currentStopIndex] || null;
+  const afterStop = stops[progress.currentStopIndex + 1] || null;
+  const nextStopCoordinates = toCoordinateObject(nextStop?.location);
+  const stopDistance = currentPosition && nextStopCoordinates ? distanceMeters(currentPosition, nextStopCoordinates) : null;
+  const isNearStop = Number.isFinite(stopDistance) && stopDistance <= ARRIVAL_THRESHOLD_METERS;
+  const completedCount = new Set([...(progress.visitedStops || []), ...(progress.skippedStops || [])]).size;
+  const totalStops = stops.length || 5;
+
+  useEffect(() => {
+    if (!navigating) return undefined;
+    setLocationError('');
+    return watchLocation(setCurrentPosition, error => setLocationError(error.message));
+  }, [navigating]);
+
+  useEffect(() => {
+    if (!navigating || !currentPosition || !nextStopCoordinates) return undefined;
+    const last = lastRouteRef.current;
+    const moved = last.position ? distanceMeters(last.position, currentPosition) : Number.POSITIVE_INFINITY;
+    const elapsed = Date.now() - last.time;
+    const stopChanged = last.stopId !== nextStop?.placeId;
+    if (!stopChanged && moved < ROUTE_REFRESH_METERS && elapsed < ROUTE_REFRESH_MS) return undefined;
+
+    const controller = new AbortController();
+    lastRouteRef.current = { position: currentPosition, time: Date.now(), stopId: nextStop?.placeId };
+    getWalkingDirections({
+      start: { longitude: currentPosition.longitude, latitude: currentPosition.latitude },
+      end: nextStopCoordinates,
+      waypoints: [],
+    }, { signal: controller.signal })
+      .then(response => {
+        setNextRoute(response.data);
+        setRouteError('');
+      })
+      .catch(error => {
+        if (error.name !== 'AbortError') setRouteError(error.message || 'Live route unavailable; showing an estimated route.');
+      });
+    return () => controller.abort();
+  }, [navigating, currentPosition, nextStop?.placeId, nextStopCoordinates?.longitude, nextStopCoordinates?.latitude]);
+
+  const routeMinutes = nextRoute?.durationSeconds ? Math.max(1, Math.round(nextRoute.durationSeconds / 60)) : null;
+  const routeDistance = nextRoute?.distanceMeters ? Math.round(nextRoute.distanceMeters) : null;
+  const instructions = useMemo(() => nextRoute?.instructions?.slice(0, 6) || [], [nextRoute]);
+
+  const confirmArrival = async () => {
+    if (arriving) return;
+    if (!journey?.id || !nextStop?.placeId) {
+      onArrive?.();
+      return;
+    }
+    setArriving(true);
+    try {
+      await markStopVisited(journey.id, nextStop.placeId);
+      onArrive?.();
+    } finally {
+      setArriving(false);
+    }
+  };
 
   return (
     <section className="active-journey-screen" aria-labelledby="active-title">
@@ -27,23 +100,34 @@ export default function ActiveJourney({ onBack, onAdjust, onArrive }) {
           <button type="button" className="nearby-button pressable" onClick={() => setNearbyOpen(true)}>
             Nearby
           </button>
-          <div className="active-progress" role="progressbar" aria-label="Stop 3 of 5" aria-valuenow="3" aria-valuemin="1" aria-valuemax="5">
-            <span>Stop 3 of 5</span>
-            {[1, 2, 3, 4, 5].map((step) => <i key={step} className={step < 3 ? 'done' : step === 3 ? 'current' : ''} />)}
+          <div className="active-progress" role="progressbar" aria-label={`Stop ${progress.currentStopIndex + 1} of ${totalStops}`} aria-valuenow={progress.currentStopIndex + 1} aria-valuemin="1" aria-valuemax={totalStops}>
+            <span>Stop {Math.min(progress.currentStopIndex + 1, totalStops)} of {totalStops}</span>
+            {Array.from({ length: totalStops }, (_, index) => <i key={index} className={index < completedCount ? 'done' : index === progress.currentStopIndex ? 'current' : ''} />)}
           </div>
         </div>
       </header>
 
-      <ActiveMap />
+      <RouteMap
+        geometry={journey?.geometry}
+        stops={stops}
+        progress={progress}
+        currentPosition={currentPosition}
+        nextRoute={nextRoute}
+        className="active-leaflet-map"
+      />
 
       <div className="active-card-wrap">
         <article className="active-card">
           <p className="active-kicker">Next stop</p>
-          <h2>Souq Al-Qattanin</h2>
+          <h2>{nextStop?.name?.en || 'Souq Al-Qattanin'}</h2>
 
           <div className="active-distance">
-            <strong>8</strong><span>min</span><em /> <b>550 m</b>
+            <strong>{routeMinutes || nextStop?.travelFromPreviousMinutesEstimate || 8}</strong><span>min</span><em /> <b>{routeDistance ? `${routeDistance} m` : stopDistance ? `${Math.round(stopDistance)} m` : 'Estimated'}</b>
           </div>
+          {currentPosition?.accuracyMeters && <p className="location-note">GPS accuracy: {currentPosition.accuracyMeters} m.</p>}
+          {locationError && <p className="location-note location-note--error">{locationError}</p>}
+          {routeError && <p className="location-note location-note--warning">{routeError}</p>}
+          {isNearStop && <p className="arrival-note">You are near this stop.</p>}
 
           <div className="active-conditions">
             {CONDITIONS.map(([label, tone]) => (
@@ -63,17 +147,31 @@ export default function ActiveJourney({ onBack, onAdjust, onArrive }) {
             {navigating ? 'Stop Navigation' : 'Navigate'}
           </button>
           {navigating && (
-            <button type="button" className="arrived-button pressable" onClick={onArrive}>
-              I’ve arrived
+            <button type="button" className="arrived-button pressable" onClick={confirmArrival} disabled={arriving}>
+              {arriving ? 'Confirming...' : "I've arrived"}
             </button>
           )}
         </article>
+
+        {instructions.length > 0 && (
+          <details className="instructions-card">
+            <summary>Walking instructions</summary>
+            <ol>
+              {instructions.map(step => (
+                <li key={`${step.segmentIndex}-${step.stepIndex}`}>
+                  <span>{step.instruction}</span>
+                  {step.distanceMeters ? <small>{Math.round(step.distanceMeters)} m</small> : null}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
 
         <article className="after-card">
           <span />
           <div>
             <p>After this</p>
-            <h3>Haram al-Sharif Viewpoint · 25 min visit</h3>
+            <h3>{afterStop ? `${afterStop.name?.en || afterStop.slug} - ${afterStop.visitMinutesEstimate} min visit` : 'Final stop'}</h3>
           </div>
           <ChevronIcon />
         </article>
@@ -99,7 +197,7 @@ export default function ActiveJourney({ onBack, onAdjust, onArrive }) {
               ))}
             </div>
             <div className="time-stepper">
-              <button type="button" onClick={() => setMinutes(Math.max(15, minutes - 15))}>−</button>
+              <button type="button" onClick={() => setMinutes(Math.max(15, minutes - 15))}>-</button>
               <strong>{minutes} minutes</strong>
               <button type="button" onClick={() => setMinutes(Math.min(180, minutes + 15))}>+</button>
             </div>
@@ -127,35 +225,10 @@ export default function ActiveJourney({ onBack, onAdjust, onArrive }) {
   );
 }
 
-function ActiveMap() {
-  return (
-    <div className="active-map" aria-hidden="true">
-      <svg width="100%" height="232" viewBox="0 0 280 232" preserveAspectRatio="xMidYMid slice">
-        <g stroke="#c9b89b" strokeWidth="5" fill="none" strokeLinecap="round">
-          <path d="M0 40Q60 35 110 55Q165 75 220 55T280 48" />
-          <path d="M0 90Q50 85 110 100Q168 115 230 98T280 92" />
-          <path d="M0 148Q55 142 110 155Q165 168 230 152T280 148" />
-          <path d="M55 0Q60 60 58 120T56 232" />
-          <path d="M112 0Q116 60 114 120T112 232" />
-          <path d="M168 0Q172 60 170 120T168 232" />
-          <path d="M224 0Q228 60 226 120T224 232" />
-        </g>
-        <path d="M72 148Q100 115 148 88Q186 68 216 62" fill="none" stroke="rgba(184,138,68,.22)" strokeWidth="8" strokeLinecap="round" />
-        <path d="M72 148Q100 115 148 88Q186 68 216 62" fill="none" stroke="#b88a44" strokeWidth="3.5" strokeLinecap="round" />
-        <g>
-          <circle cx="72" cy="148" r="14" fill="rgba(21,59,50,.12)" />
-          <circle cx="72" cy="148" r="7" fill="#153b32" stroke="#fff" strokeWidth="2" />
-          <circle cx="72" cy="148" r="3" fill="#b88a44" />
-        </g>
-        <g>
-          <ellipse cx="216" cy="82" rx="8" ry="3" fill="rgba(13,41,36,.12)" />
-          <path d="M216 40a12 12 0 110 0Q216 60 216 68" fill="#153b32" stroke="#b88a44" strokeWidth="1.5" />
-          <text x="216" y="48" textAnchor="middle" dominantBaseline="middle" fontSize="9" fontWeight="800" fill="#b88a44">03</text>
-        </g>
-      </svg>
-      <span>You are here</span>
-    </div>
-  );
+function toCoordinateObject(point) {
+  const coordinates = point?.coordinates;
+  if (!Array.isArray(coordinates)) return null;
+  return { longitude: coordinates[0], latitude: coordinates[1] };
 }
 
 function BackIcon() {

@@ -14,6 +14,15 @@ export default function JourneyBuilderStep2({ onBack, onContinue }) {
     setSelected((items) => (items.includes(id) ? items.filter((item) => item !== id) : [...items, id]));
   };
   const isSelected = (id) => selected.includes(id);
+  const continueWithInterests = () => {
+    const mapped = selected.flatMap((item) => {
+      if (item === 'islamic' || item === 'christian' || item === 'jewish') return ['spirituality', 'history'];
+      if (item === 'markets') return ['food', 'culture', 'walking'];
+      if (item === 'crafts' || item === 'hidden' || item === 'famous') return ['culture', 'walking'];
+      return [item];
+    });
+    onContinue?.({ interests: [...new Set(mapped)] });
+  };
 
   return (
     <section className="builder-screen" aria-labelledby="builder-step-title">
@@ -124,7 +133,7 @@ export default function JourneyBuilderStep2({ onBack, onContinue }) {
         <button
           type="button"
           className="builder-continue pressable"
-          onClick={canContinue ? onContinue : undefined}
+          onClick={canContinue ? continueWithInterests : undefined}
           aria-disabled={!canContinue}
         >
           Continue

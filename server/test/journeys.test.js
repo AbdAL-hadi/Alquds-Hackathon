@@ -156,6 +156,35 @@ test('POST /api/journeys/preview validates and returns an unsaved preview', asyn
   assert.deepEqual(response.body.data.orderedStops.map(stop => stop.slug), ['a-gate', 'b-market']);
 });
 
+test('journey preview falls back to static estimates when live routing is unavailable', async () => {
+  const app = createApp({
+    isDatabaseReady: async () => true,
+    journeyRepository: {
+      async getPlanningData() {
+        return {
+          places: planningData.places.map((place, index) => ({
+            ...place,
+            location: { type: 'Point', coordinates: [35.23 + (index * 0.001), 31.78 + (index * 0.001)] },
+          })),
+          routeEdges: planningData.routeEdges,
+        };
+      },
+    },
+    routeService: {
+      async getDirections() {
+        throw new Error('provider unavailable');
+      },
+    },
+  });
+  const response = await request(app).post('/api/journeys/preview').send({
+    ...preferences,
+    startCoordinates: { longitude: 35.23028, latitude: 31.78153 },
+  }).expect(200);
+  assert.equal(response.body.data.estimatesAreApproximate, true);
+  assert.equal(response.body.data.routeSource, 'static-estimate');
+  assert(response.body.data.warnings.includes('Live route unavailable; showing an estimated route.'));
+});
+
 test('POST /api/journeys saves and GET /api/journeys/:id reads a saved journey', async () => {
   const repo = repository();
   const app = createApp({ isDatabaseReady: async () => true, journeyRepository: repo });
