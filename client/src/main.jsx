@@ -11,11 +11,27 @@ import JourneyGenerating from './JourneyGenerating.jsx';
 import JourneyRecommendation from './JourneyRecommendation.jsx';
 import JourneyOverview from './JourneyOverview.jsx';
 import ActiveJourney from './ActiveJourney.jsx';
+import StopExperience from './StopExperience.jsx';
+import JourneyComplete from './JourneyComplete.jsx';
+import PassportScreen from './PassportScreen.jsx';
+import ExploreScreen from './ExploreScreen.jsx';
+import PlaceDetail from './PlaceDetail.jsx';
+import JourneyUpdated from './JourneyUpdated.jsx';
+import JourneyScreen from './JourneyScreen.jsx';
+import QudsStates from './QudsStates.jsx';
 import './styles.css';
 
 function App() {
-  const [view, setView] = useState('home');
-  const comingNext = () => window.alert('This screen will be added in the next merge step.');
+  const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : 'home');
+  const goTab = (tab) => {
+    if (tab === 'journey') setView('journey');
+    else if (tab === 'passport') setView('passport-tab');
+    else setView(tab);
+  };
+  const goHome = () => {
+    window.history.replaceState(null, '', window.location.pathname);
+    setView('home');
+  };
 
   if (view === 'builder-1') {
     return (
@@ -105,7 +121,104 @@ function App() {
     return (
       <main className="app-shell" data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
-          <ActiveJourney onBack={() => setView('overview')} onAdjust={() => setView('builder-1')} />
+          <ActiveJourney onBack={() => setView('overview')} onAdjust={() => setView('updated')} onArrive={() => setView('stop')} />
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'updated') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <JourneyUpdated onBack={() => setView('active-journey')} onContinue={() => setView('active-journey')} />
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'journey') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <JourneyScreen onContinue={() => setView('active-journey')} onPlanNew={() => setView('builder-1')} />
+        </div>
+        <BottomNav active="journey" onChange={goTab} />
+      </main>
+    );
+  }
+
+  if (view === 'stop') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <StopExperience
+            onBack={() => setView('active-journey')}
+            onComplete={() => setView('complete')}
+            onSkip={() => setView('active-journey')}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'complete') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <JourneyComplete onViewPassport={() => setView('passport-tab')} onExploreMore={() => setView('builder-1')} />
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'passport') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <PassportScreen onBack={() => setView('complete')} />
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'passport-tab') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <PassportScreen />
+        </div>
+        <BottomNav active="passport" onChange={goTab} />
+      </main>
+    );
+  }
+
+  if (view === 'explore') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <ExploreScreen onViewPlace={() => setView('place-detail')} />
+        </div>
+        <BottomNav active="explore" onChange={goTab} />
+      </main>
+    );
+  }
+
+  if (view === 'place-detail') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <PlaceDetail onBack={() => setView('explore')} />
+        </div>
+      </main>
+    );
+  }
+
+  if (view === 'states') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <QudsStates onBack={goHome} />
         </div>
       </main>
     );
@@ -114,9 +227,9 @@ function App() {
   return (
     <main className="app-shell" data-app-shell aria-label="QudsPath">
       <div className="screen-scroll">
-        <HomeScreen onNavigate={comingNext} onStartBuilder={() => setView('builder-1')} />
+        <HomeScreen onNavigate={goTab} onStartBuilder={() => setView('builder-1')} />
       </div>
-      <BottomNav active="home" onChange={comingNext} />
+      <BottomNav active="home" onChange={goTab} />
     </main>
   );
 }

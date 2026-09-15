@@ -19,6 +19,14 @@ const STOPS = [
   },
   {
     num: 3,
+    name: 'Souq Al-Qattanin',
+    sub: 'Muslim Quarter - Cotton Merchants Market',
+    visitTime: '20 min',
+    why: 'A covered Mamluk-era market with one of the Old City’s most memorable stone entrances.',
+    walk: ['8 min walk', 'Slight incline', 'Rest point nearby'],
+  },
+  {
+    num: 4,
     name: 'Haram al-Sharif Viewpoint',
     sub: 'Noble Sanctuary - elevated terrace',
     visitTime: '25 min',
@@ -26,7 +34,7 @@ const STOPS = [
     walk: ['9 min walk', 'Moderate incline', 'Alternative flat route available'],
   },
   {
-    num: 4,
+    num: 5,
     name: 'Via Dolorosa',
     sub: 'Stations I-V - Christian Quarter',
     visitTime: '18 min',
@@ -47,11 +55,11 @@ export default function JourneyOverview({ onBack, onAdjust, onStart }) {
         <JerusalemMap />
         <article className="overview-title-card">
           <p>Your route</p>
-          <h1 id="overview-title">Sacred Jerusalem<br /><span>Comfort Route</span></h1>
+          <h1 id="overview-title">Old City<br /><span>Circuit</span></h1>
           <div className="overview-inline-stats">
             <span><ClockIcon />2 hr 45 min</span>
-            <span><WalkIcon />1.4 km</span>
-            <span><PinIcon />4 stops</span>
+            <span><WalkIcon />2.1 km</span>
+            <span><PinIcon />5 stops</span>
           </div>
         </article>
       </div>
@@ -155,7 +163,7 @@ function JerusalemMap() {
           <path d="M210 15 Q218 65 214 120 Q208 165 215 205" />
         </g>
         <path d="M88 52 Q79 73 118 95 Q163 106 160 118 Q121 140 130 162" fill="none" stroke="#b88a44" strokeWidth="2.5" strokeLinecap="round" />
-        {[[88, 52], [118, 95], [160, 118], [130, 162]].map(([cx, cy], index) => (
+        {[[88, 52], [118, 95], [156, 104], [160, 128], [130, 162]].map(([cx, cy], index) => (
           <g key={`${cx}-${cy}`}>
             <circle cx={cx} cy={cy} r="11" fill="#153b32" stroke="#b88a44" strokeWidth="1.5" />
             <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fontSize="8" fontWeight="800" fill="#b88a44">

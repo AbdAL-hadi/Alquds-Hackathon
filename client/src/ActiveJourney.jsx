@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import NearbyEssentialsSheet from './NearbyEssentialsSheet.jsx';
 
 const CONDITIONS = [
   ['Slight incline', 'neutral'],
@@ -9,21 +10,27 @@ const CONDITIONS = [
 
 const REASONS = ['I have less time', "I'm tired", 'Less walking', 'Skip this stop', 'I want food', 'I need a rest'];
 
-export default function ActiveJourney({ onBack, onAdjust }) {
+export default function ActiveJourney({ onBack, onAdjust, onArrive }) {
   const [navigating, setNavigating] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [nearbyOpen, setNearbyOpen] = useState(false);
   const [minutes, setMinutes] = useState(45);
 
   return (
-    <section className="active-journey" aria-labelledby="active-title">
+    <section className="active-journey-screen" aria-labelledby="active-title">
       <header className="active-header">
         <button type="button" className="icon-button pressable" onClick={onBack} aria-label="Back to overview">
           <BackIcon />
         </button>
         <h1 id="active-title">Your Journey</h1>
-        <div className="active-progress" role="progressbar" aria-label="Stop 2 of 5" aria-valuenow="2" aria-valuemin="1" aria-valuemax="5">
-          <span>Stop 2 of 5</span>
-          {[1, 2, 3, 4, 5].map((step) => <i key={step} className={step < 2 ? 'done' : step === 2 ? 'current' : ''} />)}
+        <div className="active-header-actions">
+          <button type="button" className="nearby-button pressable" onClick={() => setNearbyOpen(true)}>
+            Nearby
+          </button>
+          <div className="active-progress" role="progressbar" aria-label="Stop 3 of 5" aria-valuenow="3" aria-valuemin="1" aria-valuemax="5">
+            <span>Stop 3 of 5</span>
+            {[1, 2, 3, 4, 5].map((step) => <i key={step} className={step < 3 ? 'done' : step === 3 ? 'current' : ''} />)}
+          </div>
         </div>
       </header>
 
@@ -55,13 +62,18 @@ export default function ActiveJourney({ onBack, onAdjust }) {
             <NavIcon />
             {navigating ? 'Stop Navigation' : 'Navigate'}
           </button>
+          {navigating && (
+            <button type="button" className="arrived-button pressable" onClick={onArrive}>
+              I’ve arrived
+            </button>
+          )}
         </article>
 
         <article className="after-card">
           <span />
           <div>
             <p>After this</p>
-            <h3>Heritage Site · 20 min visit</h3>
+            <h3>Haram al-Sharif Viewpoint · 25 min visit</h3>
           </div>
           <ChevronIcon />
         </article>
@@ -107,6 +119,10 @@ export default function ActiveJourney({ onBack, onAdjust }) {
           </section>
         </div>
       )}
+
+      {nearbyOpen && (
+        <NearbyEssentialsSheet onClose={() => setNearbyOpen(false)} onAddStop={() => setNearbyOpen(false)} />
+      )}
     </section>
   );
 }
@@ -134,7 +150,7 @@ function ActiveMap() {
         <g>
           <ellipse cx="216" cy="82" rx="8" ry="3" fill="rgba(13,41,36,.12)" />
           <path d="M216 40a12 12 0 110 0Q216 60 216 68" fill="#153b32" stroke="#b88a44" strokeWidth="1.5" />
-          <text x="216" y="48" textAnchor="middle" dominantBaseline="middle" fontSize="9" fontWeight="800" fill="#b88a44">02</text>
+          <text x="216" y="48" textAnchor="middle" dominantBaseline="middle" fontSize="9" fontWeight="800" fill="#b88a44">03</text>
         </g>
       </svg>
       <span>You are here</span>

@@ -2,15 +2,15 @@ import { useState } from 'react';
 
 const STATS = [
   ['Duration', '2 hr 45 min', ClockIcon],
-  ['Walking', '1.4 km', WalkIcon],
-  ['Stops', '4 main stops', PinIcon],
+  ['Walking', '2.1 km', WalkIcon],
+  ['Stops', '5 main stops', PinIcon],
   ['Rest', '2 opportunities', RestIcon],
 ];
 
 const COMPARE_ROWS = [
   ['Duration', '2 hr 45 min', '3 hr', '2 hr'],
-  ['Walking', '1.4 km', '2.1 km', '0.9 km'],
-  ['Stops', '4', '5', '3'],
+  ['Walking', '2.1 km', '2.8 km', '0.9 km'],
+  ['Stops', '5', '6', '3'],
   ['Rest spots', '2', '1', '1'],
   ['Walking level', 'Low-Moderate', 'Moderate', 'Low'],
   ['Est. cost', 'Low', 'Low-Medium', 'Low'],
@@ -40,7 +40,7 @@ export default function JourneyRecommendation({ onBack, onChoose }) {
             Recommended for you
           </span>
 
-          <h2>Sacred Jerusalem<br /><span>Comfort Route</span></h2>
+          <h2>Old City<br /><span>Circuit</span></h2>
           <div className="gold-rule" />
 
           <div className="recommended-stats">
@@ -80,7 +80,7 @@ export default function JourneyRecommendation({ onBack, onChoose }) {
         </article>
 
         <div className="alternative-routes">
-          <AlternativeRoute icon={<HistoryIcon />} name="More History" meta="3 hr - 5 stops - More walking" onChoose={onChoose} />
+          <AlternativeRoute icon={<HistoryIcon />} name="More History" meta="3 hr - 6 stops - More walking" onChoose={onChoose} />
           <AlternativeRoute icon={<ShortIcon />} name="Shortest Route" meta="2 hr - 3 stops - Lowest walking" onChoose={onChoose} />
         </div>
 
@@ -100,7 +100,7 @@ export default function JourneyRecommendation({ onBack, onChoose }) {
                 <thead>
                   <tr>
                     <th />
-                    <th>Comfort Route</th>
+                    <th>Old City</th>
                     <th>More History</th>
                     <th>Shortest</th>
                   </tr>

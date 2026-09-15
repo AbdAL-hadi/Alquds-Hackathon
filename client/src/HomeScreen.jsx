@@ -15,7 +15,7 @@ const themes = [
 ];
 
 const journeys = [
-  { title: 'Old City Circuit', arabic: 'دورة البلد القديم', meta: '4 quarters · 3.2 km', duration: '3–4 hrs', img: STONE_IMG, stops: 8 },
+  { title: 'Old City Circuit', arabic: 'دورة البلد القديم', meta: '4 quarters · 3.2 km', duration: '3–4 hrs', img: STONE_IMG, stops: 5 },
   { title: 'Sufi Pathways', arabic: 'مسالك صوفية', meta: 'Muslim Quarter', duration: '2 hrs', img: ALLEY_IMG, stops: 7 },
 ];
 
@@ -57,18 +57,18 @@ export default function HomeScreen({ onNavigate, onStartBuilder }) {
           <button type="button" className="journey-cta pressable" onClick={onStartBuilder}>
             <span>
               <strong>Build My Journey</strong>
-              <small>Personalized for you · 8 stops</small>
+              <small>Personalized for you · 5 stops</small>
             </span>
             <span className="journey-cta__arrow" aria-hidden="true">→</span>
           </button>
         </div>
       </header>
 
-      <button type="button" className="active-journey pressable" onClick={() => onNavigate('journey')} aria-label="Continue active journey: Old City Circuit, stop 3 of 8">
-        <span className="progress-ring"><span>3/8</span></span>
+      <button type="button" className="active-journey pressable" onClick={() => onNavigate('journey')} aria-label="Continue active journey: Old City Circuit, stop 3 of 5">
+        <span className="progress-ring"><span>3/5</span></span>
         <span className="active-journey__copy">
           <strong>Old City Circuit</strong>
-          <small>St. James Cathedral · next stop</small>
+          <small>Souq Al-Qattanin · next stop</small>
         </span>
         <span className="active-journey__link">Continue <span aria-hidden="true">›</span></span>
       </button>
