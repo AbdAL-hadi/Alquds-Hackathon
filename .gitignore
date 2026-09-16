@@ -4,3 +4,4 @@ server/.env
 dist/ 
 coverage/ 
 test-results/ 
+.mongo-temp/
