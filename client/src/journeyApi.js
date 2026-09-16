@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient.js';
+import { GUEST_SESSION_ID } from './session.js';
 
 function jsonOptions(method, body, options = {}) {
   return {
@@ -7,6 +8,12 @@ function jsonOptions(method, body, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     body: JSON.stringify(body),
   };
+}
+
+function withGuestIdentity(path, options = {}) {
+  const key = options.userId ? 'userId' : 'sessionId';
+  const identity = options[key] || GUEST_SESSION_ID;
+  return `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(identity)}`;
 }
 
 export function previewJourney(preferences, options) {
@@ -26,11 +33,12 @@ export function listJourneys(identifier = {}, options) {
 }
 
 export function getJourney(id, options) {
-  return apiClient(`/journeys/${encodeURIComponent(id)}`, options);
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}`, options), options);
 }
 
 export function updateJourneyStatus(id, status, options) {
-  return apiClient(`/journeys/${encodeURIComponent(id)}/status`, jsonOptions('PATCH', { status }, options));
+  const requestOptions = jsonOptions('PATCH', { status }, options);
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/status`, options), requestOptions);
 }
 
 export function archiveJourney(id, options) {
@@ -38,25 +46,26 @@ export function archiveJourney(id, options) {
 }
 
 export function startJourney(id, options) {
-  return apiClient(`/journeys/${encodeURIComponent(id)}/start`, { ...options, method: 'POST' });
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/start`, options), { ...options, method: 'POST' });
 }
 
 export function getJourneyGuide(id, options) {
-  return apiClient(`/journeys/${encodeURIComponent(id)}/guide`, options);
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/guide`, options), options);
 }
 
 export function updateJourneyProgress(id, payload, options) {
-  return apiClient(`/journeys/${encodeURIComponent(id)}/progress`, jsonOptions('PATCH', payload, options));
+  const requestOptions = jsonOptions('PATCH', payload, options);
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/progress`, options), requestOptions);
 }
 
 export function markStopVisited(journeyId, stopId, options) {
-  return apiClient(`/journeys/${encodeURIComponent(journeyId)}/stops/${encodeURIComponent(stopId)}/visit`, { ...options, method: 'POST' });
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(journeyId)}/stops/${encodeURIComponent(stopId)}/visit`, options), { ...options, method: 'POST' });
 }
 
 export function skipStop(journeyId, stopId, options) {
-  return apiClient(`/journeys/${encodeURIComponent(journeyId)}/stops/${encodeURIComponent(stopId)}/skip`, { ...options, method: 'POST' });
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(journeyId)}/stops/${encodeURIComponent(stopId)}/skip`, options), { ...options, method: 'POST' });
 }
 
 export function completeJourney(id, options) {
-  return apiClient(`/journeys/${encodeURIComponent(id)}/complete`, { ...options, method: 'POST' });
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/complete`, options), { ...options, method: 'POST' });
 }

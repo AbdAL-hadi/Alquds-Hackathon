@@ -88,3 +88,29 @@
 - Browser location permission is user-triggered only: Step 1 `Use my location` and active navigation `Navigate`.
 - Arrival detection is advisory. The app shows a near-stop notice around 50 meters, but the user must still confirm arrival before the existing visit/passport logic runs.
 - Leaflet/OpenStreetMap is used for browser display; ORS is used for walking route geometry/duration.
+
+## Phase 1 Accounts - 2026-09-16
+
+- Authentication uses a random opaque session token in an HttpOnly, SameSite cookie. MongoDB stores only a SHA-256 token hash in `UserSession`, allowing logout and server-side expiration without putting JWT secrets in the browser.
+- Passwords use Node's built-in `scrypt` implementation with a per-password random salt. Plaintext passwords and password hashes are excluded from public response objects.
+- `User` owns journeys and passports through the existing string identity fields (`user:<id>` for Passport). This avoids destructive migration of existing guest records while keeping `session:<sessionId>` available for guests.
+- Guest claiming only updates unowned records matching the submitted guest session. It merges passport arrays by stable keys/IDs and is safe to repeat; records already owned by another user are never reassigned.
+- Feed and the combined Profile + Passport page are deliberately deferred until Phase 1 authentication and ownership checks are verified.
+
+## Phase 2 Feed - 2026-09-16
+
+- Feed images use Cloudinary through a server-only signed upload adapter. The browser never receives the Cloudinary API secret, and MongoDB stores only the remote URL and public ID.
+- Uploads use `multer` memory storage with one file, JPEG/PNG/WebP MIME and extension checks, image signature checks, and a 5 MB maximum. There is no local media directory or base64 persistence.
+- Feed posts are public and published by default in this phase. Private/pending/archived states remain in the model so moderation and future visibility work can be added without changing the record shape.
+- A linked journey is checked against the authenticated user's owner ID. A linked place must be in that journey's ordered stop list; the link is descriptive and never treated as GPS verification.
+- Public post presentation uses a deliberately small author/place/journey projection. Email, password material, and private journey fields are never populated into Feed responses.
+- Owners delete their own posts and the existing token-protected admin path can delete any post. Remote media cleanup is best effort so a Cloudinary outage cannot leave the database record in an ambiguous state.
+- Feed is a separate navigation tab. Passport remains separate until the later Profile + Passport phase.
+
+## Phase 3 Profile and Passport - 2026-09-16
+
+- Profile data is aggregated server-side at `/api/profile` so the browser requests the current cookie identity without sending a selectable `userId`. This keeps user, Passport, journey, and own Feed data under one ownership boundary.
+- The existing `/api/auth/me` projection and `authRepository.updateProfile` validation are reused. Profile updates whitelist display name, language, and avatar URL; passwords, roles, ownership, timestamps, and Passport counters remain outside the endpoint.
+- Passport remains a separate persistence and calculation model, but its data-driven presentation is embedded in Profile. Awarding continues to come only from Guide Mode visit/completion operations, preserving stable stamp keys and idempotency.
+- Guest access is intentionally preserved as a welcome state. No account is created automatically, and the existing registration-time guest claim remains the only migration path from `session:<id>` to `user:<id>`.
+- The Profile endpoint includes a bounded first page of the authenticated user's Feed posts. Feed upload and deletion behavior stay in the existing Feed API; Profile does not duplicate upload logic.

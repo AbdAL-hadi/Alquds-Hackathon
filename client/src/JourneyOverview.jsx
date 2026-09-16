@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import RouteMap from './components/RouteMap.jsx';
+import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
+import { localizedValue } from './services/text.js';
 
 const STOPS = [
   {
@@ -43,8 +45,9 @@ const STOPS = [
   },
 ];
 
-export default function JourneyOverview({ journey, onBack, onAdjust, onStart }) {
+export default function JourneyOverview({ journey, onBack, onAdjust, onStart, onNavigateToPlace }) {
   const [openStop, setOpenStop] = useState(null);
+  const [selectedPlace, setSelectedPlace] = useState(null);
   const stops = journey?.orderedStops?.length ? journey.orderedStops : STOPS.map((stop) => ({
     placeId: String(stop.num),
     slug: stop.name,
@@ -61,10 +64,10 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart }) 
           <BackIcon />
           Routes
         </button>
-        {journey ? <RouteMap geometry={journey.geometry} stops={journey.orderedStops} progress={journey.progress} className="overview-leaflet" /> : <JerusalemMap />}
+        {journey ? <RouteMap geometry={journey.geometry} stops={journey.orderedStops} progress={journey.progress} className="overview-leaflet" onExplorePlace={setSelectedPlace} /> : <JerusalemMap />}
         <article className="overview-title-card">
           <p>Your route</p>
-          <h1 id="overview-title">{journey?.orderedStops?.[0]?.name?.en || 'Old City'}<br /><span>Circuit</span></h1>
+          <h1 id="overview-title">{localizedValue(journey?.orderedStops?.[0]?.name, 'en') || 'Old City'}<br /><span>Circuit</span></h1>
           <div className="overview-inline-stats">
             <span><ClockIcon />{totalDuration}</span>
             <span><WalkIcon />{totalDistance}</span>
@@ -108,6 +111,17 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart }) 
           Adjust preferences
         </button>
       </footer>
+      {selectedPlace && (
+        <PlaceDetailsSheet
+          placeId={selectedPlace.placeId}
+          initialPlace={selectedPlace}
+          onClose={() => setSelectedPlace(null)}
+          onNavigate={(place) => {
+            setSelectedPlace(null);
+            onNavigateToPlace?.(place);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -116,10 +130,10 @@ function normalizeStop(stop, index) {
   if (stop.num) return stop;
   return {
     num: index + 1,
-    name: stop.name?.en || stop.slug || `Stop ${index + 1}`,
-    sub: stop.name?.ar || stop.category || 'Journey stop',
-    visitTime: `${stop.visitMinutesEstimate || 0} min`,
-    why: stop.estimateNotes?.join(' ') || 'This stop matches your selected journey preferences.',
+    name: localizedValue(stop.name, 'en') || stop.slug || 'Stop ' + (index + 1),
+    sub: localizedValue(stop.name, 'ar') || stop.category || 'Journey stop',
+    visitTime: String(stop.visitMinutesEstimate || 0) + ' min',
+    why: localizedValue(stop.estimateNotes?.[0], 'ar') || stop.estimateNotes?.join(' ') || 'This stop matches your selected journey preferences.',
     walk: [`${stop.travelFromPreviousMinutesEstimate || 0} min walk`, 'Estimated segment', 'Live accessibility is not verified'],
   };
 }

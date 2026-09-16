@@ -4,6 +4,16 @@ function id(value) {
   return value == null ? null : String(value);
 }
 
+function ownershipFilter(identity) {
+  if (identity?.userId) return { userId: id(identity.userId) };
+  if (identity?.sessionId) return { sessionId: identity.sessionId };
+  return {};
+}
+
+function ownedJourneyFilter(journeyId, identity) {
+  return { _id: journeyId, ...ownershipFilter(identity) };
+}
+
 function presentProgress(progress = {}) {
   return {
     currentStopIndex: progress.currentStopIndex || 0,
@@ -32,11 +42,14 @@ function presentJourney(journey) {
     categories: journey.categories,
     accessibilityRequirements: journey.accessibilityRequirements,
     pace: journey.pace,
+    datasetVersion: journey.datasetVersion || null,
     selectedPlaces: journey.selectedPlaces?.map(id) || [],
     orderedStops: journey.orderedStops?.map(stop => ({
       placeId: id(stop.placeId),
       slug: stop.slug,
       name: stop.name,
+      description: stop.description || null,
+      detailedDescription: stop.detailedDescription || null,
       location: stop.location || null,
       category: stop.category,
       interests: stop.interests,
@@ -142,6 +155,13 @@ function journeyTitle(journey) {
 }
 
 function presentJourneySummary(journey) {
+  const totalStops = journey.orderedStops?.length || 0;
+  const visitedStopsCount = journey.progress?.visitedStops?.length || 0;
+  const skippedStopsCount = journey.progress?.skippedStops?.length || 0;
+  const completedStopsCount = new Set([
+    ...(journey.progress?.visitedStops || []).map(id),
+    ...(journey.progress?.skippedStops || []).map(id),
+  ]).size;
   return {
     id: id(journey._id),
     title: journeyTitle(journey),
@@ -151,7 +171,11 @@ function presentJourneySummary(journey) {
     estimatedTotalDurationMinutes: journey.estimatedTotalDurationMinutes,
     estimatedCostMinor: journey.estimatedCostMinor,
     currency: journey.currency,
-    stopsCount: journey.orderedStops?.length || 0,
+    stopsCount: totalStops,
+    visitedStopsCount,
+    skippedStopsCount,
+    completedStopsCount,
+    progressPercentage: totalStops ? Math.round((completedStopsCount / totalStops) * 100) : 0,
     warningsCount: journey.warnings?.length || 0,
   };
 }
@@ -164,6 +188,7 @@ export function presentJourneyPreview(plan) {
     startLocation: plan.preferences.startLocation,
     startCoordinates: plan.preferences.startCoordinates,
     destinationCoordinates: plan.preferences.destinationCoordinates,
+    datasetVersion: plan.preferences.datasetVersion,
     availableHours: plan.preferences.availableHours,
     budgetMinor: plan.preferences.budgetMinor,
     currency: plan.preferences.currency,
@@ -237,9 +262,11 @@ export function createJourneyRepository(models) {
   }
 
   return Object.freeze({
-    async getPlanningData() {
-      const places = await Place.find({ published: true, archived: { $ne: true } })
-        .select('_id slug name location category interests visitMinutes costMinor currency openingHours timezone')
+    async getPlanningData({ datasetVersion = null } = {}) {
+      const query = { published: true, archived: { $ne: true } };
+      if (datasetVersion) query.datasetVersion = datasetVersion;
+      const places = await Place.find(query)
+        .select('_id slug name location category interests visitMinutes costMinor currency openingHours timezone routeOrder datasetVersion')
         .sort({ slug: 1, _id: 1 })
         .lean();
       const placeIds = places.map(place => place._id);
@@ -263,6 +290,8 @@ export function createJourneyRepository(models) {
           currency: place.currency,
           openingHours: place.openingHours,
           timezone: place.timezone,
+          routeOrder: place.routeOrder,
+          datasetVersion: place.datasetVersion,
           accessibilityStatus: 'unknown',
         })),
         routeEdges: edges.map(edge => ({
@@ -282,6 +311,7 @@ export function createJourneyRepository(models) {
         startLocation: plan.preferences.startLocation,
         startCoordinates: plan.preferences.startCoordinates,
         destinationCoordinates: plan.preferences.destinationCoordinates,
+        datasetVersion: plan.preferences.datasetVersion,
         availableHours: plan.preferences.availableHours,
         budgetMinor: plan.preferences.budgetMinor,
         currency: plan.preferences.currency,
@@ -307,8 +337,8 @@ export function createJourneyRepository(models) {
       });
       return { data: presentJourney(journey.toObject()) };
     },
-    async findById(journeyId) {
-      const journey = await Journey.findById(journeyId).lean();
+    async findById(journeyId, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity)).lean();
       return journey ? { data: presentJourney(journey) } : null;
     },
     async listForIdentity({ userId, sessionId } = {}) {
@@ -319,16 +349,16 @@ export function createJourneyRepository(models) {
       const journeys = await Journey.find(query).sort({ createdAt: -1, _id: -1 }).lean();
       return { data: journeys.map(presentJourneySummary), meta: { count: journeys.length } };
     },
-    async updateStatus(journeyId, status) {
-      const journey = await Journey.findByIdAndUpdate(
-        journeyId,
+    async updateStatus(journeyId, status, identity) {
+      const journey = await Journey.findOneAndUpdate(
+        ownedJourneyFilter(journeyId, identity),
         { $set: { status } },
         { returnDocument: 'after', runValidators: true },
       ).lean();
       return journey ? { data: presentJourney(journey) } : null;
     },
-    async startJourney(journeyId) {
-      const journey = await Journey.findById(journeyId);
+    async startJourney(journeyId, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
       if (!journey) return { error: 'NOT_FOUND' };
       if (journey.status === 'archived') return { error: 'ARCHIVED' };
       const now = new Date();
@@ -341,12 +371,12 @@ export function createJourneyRepository(models) {
       };
       return saveProgress(journey, progress, 'active');
     },
-    async getGuide(journeyId) {
-      const journey = await Journey.findById(journeyId).lean();
+    async getGuide(journeyId, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity)).lean();
       return journey ? buildGuide(journey) : { error: 'NOT_FOUND' };
     },
-    async updateProgress(journeyId, payload = {}) {
-      const journey = await Journey.findById(journeyId);
+    async updateProgress(journeyId, payload = {}, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
       if (!journey) return { error: 'NOT_FOUND' };
       if (journey.status === 'archived') return { error: 'ARCHIVED' };
       const nextIndex = Number(payload.currentStopIndex);
@@ -354,8 +384,8 @@ export function createJourneyRepository(models) {
       const progress = { ...presentProgress(journey.progress), currentStopIndex: nextIndex, lastActionAt: new Date() };
       return saveProgress(journey, progress, journey.status === 'planned' ? 'active' : journey.status);
     },
-    async markStop(journeyId, stopId, action) {
-      const journey = await Journey.findById(journeyId);
+    async markStop(journeyId, stopId, action, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
       if (!journey) return { error: 'NOT_FOUND' };
       if (journey.status === 'archived') return { error: 'ARCHIVED' };
       const stopIndex = journey.orderedStops.findIndex(stop => id(stop.placeId) === stopId);
@@ -389,8 +419,8 @@ export function createJourneyRepository(models) {
       if (isComplete) result.data.completionAchievements = await awardJourneyCompleted(models, journey.toObject());
       return result;
     },
-    async completeJourney(journeyId) {
-      const journey = await Journey.findById(journeyId);
+    async completeJourney(journeyId, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
       if (!journey) return { error: 'NOT_FOUND' };
       if (journey.status === 'archived') return { error: 'ARCHIVED' };
       const now = new Date();

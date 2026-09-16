@@ -1,11 +1,14 @@
 import {
   createContentSchema,
+  createFeedPostSchema,
   createJourneySchema,
   createPassportSchema,
   createPlaceSchema,
   createRouteEdgeSchema,
   createRouteNodeSchema,
   createSourceSchema,
+  createUserSchema,
+  createUserSessionSchema,
 } from './schemas.js';
 
 export function createModels(connection) {
@@ -15,8 +18,11 @@ export function createModels(connection) {
     RouteNode: connection.models.RouteNode || connection.model('RouteNode', createRouteNodeSchema()),
     RouteEdge: connection.models.RouteEdge || connection.model('RouteEdge', createRouteEdgeSchema()),
     Content: connection.models.Content || connection.model('Content', createContentSchema()),
+    FeedPost: connection.models.FeedPost || connection.model('FeedPost', createFeedPostSchema()),
     Journey: connection.models.Journey || connection.model('Journey', createJourneySchema()),
     Passport: connection.models.Passport || connection.model('Passport', createPassportSchema()),
+    User: connection.models.User || connection.model('User', createUserSchema()),
+    UserSession: connection.models.UserSession || connection.model('UserSession', createUserSessionSchema()),
   });
 }
 

@@ -1,104 +1,140 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import RouteMap from './components/RouteMap.jsx';
+import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
+import { localizedValue } from './services/text.js';
 
-const STOPS = [
-  ['01', 'Damascus Gate', 'باب العمود', '12 min', 'Completed', 'done'],
-  ['02', 'Old City Market', 'سوق البلدة القديمة', '20 min', 'Completed', 'done'],
-  ['03', 'Souq Al-Qattanin', 'سوق القطانين', '20 min', 'Current stop', 'current'],
-  ['04', 'Haram al-Sharif Viewpoint', 'إطلالة الحرم الشريف', '25 min', '9 min walk · Moderate incline', 'next'],
-  ['05', 'Via Dolorosa', 'طريق الآلام', '18 min', '7 min walk · Mostly level', 'next'],
-];
+const AR_ACTIVE_JOURNEY = '\u0627\u0644\u0631\u062d\u0644\u0629 \u0627\u0644\u0646\u0634\u0637\u0629';
+const AR_OLD_CITY = '\u0627\u0644\u0628\u0644\u062f\u0629 \u0627\u0644\u0642\u062f\u064a\u0645\u0629';
+const AR_CIRCUIT = '\u0627\u0644\u0645\u0633\u0627\u0631';
+const AR_STOPS = '\u0645\u0648\u0627\u0642\u0641';
+const AR_PLANNED = '\u0645\u062e\u0637\u0637';
+const AR_ROUTE_STOPS = '\u0645\u0648\u0627\u0642\u0641 \u0627\u0644\u0645\u0633\u0627\u0631';
+const AR_ACCESSIBLE_ONLY = '\u0645\u064a\u0633\u0651\u0631\u0629 \u0641\u0642\u0637';
+const AR_LISTEN = '\u0627\u0633\u062a\u0645\u0627\u0639';
+const AR_EMPTY = '\u0644\u0627 \u062a\u0648\u062c\u062f \u0645\u0648\u0627\u0642\u0641 \u0645\u062a\u0627\u062d\u0629 \u0644\u0647\u0630\u0647 \u0627\u0644\u0631\u062d\u0644\u0629 \u062d\u062a\u0649 \u0627\u0644\u0622\u0646.';
+const AR_CONTINUE = '\u0645\u062a\u0627\u0628\u0639\u0629 \u0627\u0644\u0631\u062d\u0644\u0629';
+const AR_PLAN_NEW = '\u062a\u062e\u0637\u064a\u0637 \u0631\u062d\u0644\u0629 \u0623\u062e\u0631\u0649';
+const AR_JOURNEY_STOP = '\u0645\u0648\u0642\u0641 \u0641\u064a \u0627\u0644\u0631\u062d\u0644\u0629';
+const AR_ESTIMATED = '\u062a\u0642\u062f\u064a\u0631\u064a';
 
-export default function JourneyScreen({ journey, onContinue, onPlanNew }) {
-  const [expanded, setExpanded] = useState('03');
-  const completed = STOPS.filter((stop) => stop[5] === 'done').length;
+export default function JourneyScreen({ journey, onContinue, onPlanNew, onNavigateToPlace }) {
+  const stops = journey?.orderedStops || [];
+  const progress = journey?.progress || { currentStopIndex: 0, visitedStops: [], skippedStops: [] };
+  const [expanded, setExpanded] = useState(null);
+  const [selectedPlace, setSelectedPlace] = useState(null);
+  const routeStops = stops.map((stop, index) => normalizeJourneyStop(stop, index, progress));
+  const fallbackGeometry = journey?.fallbackGeometry || buildFallbackGeometry(stops);
+  const completed = routeStops.filter(stop => stop.state === 'done').length;
+  const duration = journey?.estimatedTotalDurationMinutes
+    ? String(journey.estimatedTotalDurationMinutes) + ' min'
+    : AR_ESTIMATED;
+  const distance = journey?.distanceMeters
+    ? (journey.distanceMeters / 1000).toFixed(1) + ' km'
+    : AR_ESTIMATED;
+
+  useEffect(() => {
+    const currentStop = routeStops[progress.currentStopIndex];
+    setExpanded(currentStop?.placeId ? String(currentStop.placeId) : null);
+  }, [journey?.id, progress.currentStopIndex]);
 
   return (
     <section className="journey-tab" aria-labelledby="journey-title">
       <header className="journey-tab-header">
-        <p className="stop-label">Active journey · Sep 12</p>
+        <p className="stop-label">{AR_ACTIVE_JOURNEY}</p>
         <div>
-          <h1 id="journey-title">Old City<br />Circuit</h1>
-          <button type="button" className="journey-menu pressable" aria-label="Journey options">•••</button>
+          <h1 id="journey-title">{AR_OLD_CITY}<br />{AR_CIRCUIT}</h1>
+          <button type="button" className="journey-menu pressable" aria-label="Journey options">...</button>
         </div>
         <p className="journey-progress-copy">
-          <strong>{completed} of {STOPS.length} stops</strong>
-          <span>1h 45m left · 2.1 km left</span>
+          <strong>{completed} / {routeStops.length} {AR_STOPS}</strong>
+          <span>{duration} {AR_PLANNED} {'\u00b7'} {distance}</span>
         </p>
-        <div className="journey-progress-bar" role="progressbar" aria-valuenow={completed} aria-valuemin="0" aria-valuemax={STOPS.length}>
-          <i style={{ width: `${(completed / STOPS.length) * 100}%` }} />
+        <div className="journey-progress-bar" role="progressbar" aria-valuenow={completed} aria-valuemin="0" aria-valuemax={routeStops.length}>
+          <i style={{ width: (routeStops.length ? (completed / routeStops.length) * 100 : 0) + '%' }} />
         </div>
       </header>
 
-      {journey ? (
-        <RouteMap geometry={journey.geometry} stops={journey.orderedStops} progress={journey.progress} className="journey-real-map" />
-      ) : (
-        <StaticRouteMap />
-      )}
+      <RouteMap
+        geometry={journey?.geometry}
+        fallbackGeometry={fallbackGeometry}
+        routeSource={journey?.routeSource}
+        stops={stops}
+        progress={progress}
+        showLegend
+        className="journey-real-map"
+        onExplorePlace={setSelectedPlace}
+      />
 
       <div className="journey-route-head">
-        <p className="stop-label">Route stops</p>
-        <button type="button" className="pressable">Accessible only</button>
+        <p className="stop-label">{AR_ROUTE_STOPS}</p>
+        <button type="button" className="pressable">{AR_ACCESSIBLE_ONLY}</button>
       </div>
 
       <div className="journey-timeline">
-        {STOPS.map(([num, name, arabic, duration, detail, state]) => (
-          <article key={num} className={`journey-stop journey-stop--${state}`}>
-            <span>{state === 'done' ? <CheckIcon /> : num}</span>
-            <button type="button" className="pressable" aria-expanded={expanded === num} onClick={() => setExpanded(expanded === num ? null : num)}>
+        {routeStops.length ? routeStops.map(stop => (
+          <article key={stop.placeId || stop.num} className={'journey-stop journey-stop--' + stop.state}>
+            <span>{stop.state === 'done' ? <CheckIcon /> : String(stop.num).padStart(2, '0')}</span>
+            <button type="button" className="pressable" aria-expanded={expanded === stop.placeId} onClick={() => setExpanded(expanded === stop.placeId ? null : stop.placeId)}>
               <div>
-                <h2>{name}</h2>
-                <p lang="ar">{arabic}</p>
+                <h2>{stop.name}</h2>
+                <p lang="ar">{stop.arabic}</p>
               </div>
-              <em>{duration}</em>
+              <em>{stop.duration}</em>
             </button>
-            {expanded === num && (
+            {expanded === stop.placeId && (
               <div className="journey-stop-detail">
-                <p>{detail}. A short cultural stop with audio context and accessibility notes.</p>
-                <button type="button" className="pressable">Listen · 1:32</button>
+                <p>{stop.detail}</p>
+                <button type="button" className="pressable">{AR_LISTEN} {'\u00b7'} 1:32</button>
               </div>
             )}
           </article>
-        ))}
+        )) : (
+          <p className="journey-empty-state">{AR_EMPTY}</p>
+        )}
       </div>
 
       <footer className="journey-tab-actions">
         <button type="button" className="builder-continue builder-continue--final pressable" onClick={onContinue}>
-          Continue Journey
+          {AR_CONTINUE}
         </button>
         <button type="button" className="updated-secondary pressable" onClick={onPlanNew}>
-          Plan another journey
+          {AR_PLAN_NEW}
         </button>
       </footer>
+      {selectedPlace && (
+        <PlaceDetailsSheet
+          placeId={selectedPlace.placeId}
+          initialPlace={selectedPlace}
+          onClose={() => setSelectedPlace(null)}
+          onNavigate={place => {
+            setSelectedPlace(null);
+            onNavigateToPlace?.(place);
+          }}
+        />
+      )}
     </section>
   );
 }
 
-function StaticRouteMap() {
-  const points = [[30, 155], [72, 128], [140, 98], [187, 76], [220, 88]];
+function normalizeJourneyStop(stop, index, progress) {
+  const id = String(stop.placeId);
+  const completedIds = new Set([...(progress.visitedStops || []), ...(progress.skippedStops || [])].map(String));
+  return {
+    num: index + 1,
+    placeId: id,
+    name: localizedValue(stop.name, 'en') || stop.slug || AR_JOURNEY_STOP + ' ' + (index + 1),
+    arabic: localizedValue(stop.name, 'ar') || stop.category || AR_JOURNEY_STOP,
+    duration: String(stop.visitMinutesEstimate || 0) + ' min',
+    detail: localizedValue(stop.description, 'ar') || '\u064a\u062a\u0648\u0627\u0641\u0642 \u0647\u0630\u0627 \u0627\u0644\u0645\u0648\u0642\u0641 \u0645\u0639 \u062a\u0641\u0636\u064a\u0644\u0627\u062a \u0631\u062d\u0644\u062a\u0643.',
+    state: completedIds.has(id) ? 'done' : index === (progress.currentStopIndex ?? 0) ? 'current' : 'next',
+  };
+}
 
-  return (
-    <div className="journey-route-map" aria-hidden="true">
-      <svg width="100%" height="190" viewBox="0 0 280 190" preserveAspectRatio="xMidYMid slice">
-        <rect width="280" height="190" fill="#e8dfcb" />
-        <g stroke="#c9b89b" strokeWidth="5" fill="none" strokeLinecap="round">
-          <path d="M0 50Q60 44 120 58T280 48" />
-          <path d="M0 102Q55 95 120 108T280 100" />
-          <path d="M58 0Q62 70 60 140T58 190" />
-          <path d="M115 0Q120 70 118 140T116 190" />
-          <path d="M172 0Q177 70 175 140T173 190" />
-        </g>
-        <polyline points={points.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke="#b88a44" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="6 4" />
-        {points.map(([cx, cy], index) => (
-          <g key={`${cx}-${cy}`}>
-            <circle cx={cx} cy={cy} r={index === 2 ? 12 : 7} fill={index < 2 ? '#153b32' : index === 2 ? '#153b32' : '#f7f4ed'} stroke={index >= 2 ? '#b88a44' : '#153b32'} strokeWidth="2" />
-            {index === 2 && <circle cx={cx} cy={cy} r="4" fill="#b88a44" />}
-          </g>
-        ))}
-      </svg>
-      <span><b /> Done <b /> Here <b /> Ahead</span>
-    </div>
-  );
+function buildFallbackGeometry(stops) {
+  const coordinates = stops
+    .map(stop => stop.location?.coordinates)
+    .filter(coordinates => Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isFinite));
+  return coordinates.length >= 2 ? { type: 'LineString', coordinates } : null;
 }
 
 function CheckIcon() {

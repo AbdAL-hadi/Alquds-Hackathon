@@ -10,7 +10,7 @@ test('apiClient reads real HTTP responses, preserves 503, and limits request dur
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/api/down') {
       res.statusCode = 503;
-      res.end(JSON.stringify({ status: 'unavailable', server: 'up', database: 'down' }));
+      res.end(JSON.stringify({ status: 'unavailable', server: 'up', database: 'down', error: { code: 'DATABASE_UNAVAILABLE' } }));
     } else res.end(JSON.stringify({ status: 'ready', server: 'up', database: 'up' }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -20,7 +20,9 @@ test('apiClient reads real HTTP responses, preserves 503, and limits request dur
   t.after(() => { globalThis.fetch = originalFetch; server.closeAllConnections(); server.close(); });
 
   assert.equal(isHealthResponse(await apiClient('/health')), true);
-  await assert.rejects(apiClient('/down'), error => error.status === 503 && error.data.database === 'down');
+  await assert.rejects(apiClient('/down'), error => error.status === 503
+    && error.code === 'DATABASE_UNAVAILABLE'
+    && error.data.database === 'down');
   await assert.rejects(apiClient('/broken'), error => error.code === 'INVALID_RESPONSE');
   await assert.rejects(apiClient('/slow', { timeoutMs: 50 }), error => error.code === 'TIMEOUT');
   server.closeAllConnections();

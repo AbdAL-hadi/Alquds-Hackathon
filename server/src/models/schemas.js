@@ -56,6 +56,47 @@ const localizedTextSchema = new Schema({
   en: requiredText,
 }, { _id: false });
 
+export function createUserSchema() {
+  return new Schema({
+    name: { type: String, trim: true, default: null, maxlength: 80 },
+    displayName: { ...requiredText, maxlength: 80 },
+    email: { ...requiredText, lowercase: true, maxlength: 254, match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
+    normalizedEmail: { ...requiredText, lowercase: true, unique: true, index: true, maxlength: 254 },
+    passwordHash: { ...requiredText, select: false },
+    avatarUrl: { type: String, trim: true, default: null, maxlength: 2048 },
+    preferredLanguage: { type: String, required: true, enum: CONTENT_LANGUAGES, default: 'ar' },
+  }, { timestamps: true });
+}
+
+export function createUserSessionSchema() {
+  const schema = new Schema({
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    tokenHash: { ...requiredText, unique: true, index: true },
+    expiresAt: { type: Date, required: true },
+  }, { timestamps: true });
+  schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  return schema;
+}
+
+export function createFeedPostSchema() {
+  const schema = new Schema({
+    authorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    journeyId: { type: Schema.Types.ObjectId, ref: 'Journey', default: null },
+    placeId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },
+    imageUrl: { ...requiredText, maxlength: 2048 },
+    storagePublicId: { type: String, trim: true, default: null, maxlength: 512 },
+    caption: { type: String, trim: true, default: null, maxlength: 500 },
+    visibility: { type: String, required: true, enum: ['public', 'private'], default: 'public' },
+    status: { type: String, required: true, enum: ['published', 'pending', 'archived'], default: 'published' },
+  }, { timestamps: true });
+  schema.index({ createdAt: -1, _id: -1 });
+  schema.index({ authorId: 1, createdAt: -1 });
+  schema.index({ journeyId: 1, createdAt: -1 });
+  schema.index({ placeId: 1, createdAt: -1 });
+  schema.index({ status: 1, visibility: 1, createdAt: -1 });
+  return schema;
+}
+
 export function createSourceSchema() {
   const schema = new Schema({
     key: { ...requiredText, unique: true },
@@ -79,6 +120,7 @@ export function createPlaceSchema() {
     slug: { ...requiredText, lowercase: true, unique: true, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
     name: { type: localizedTextSchema, required: true },
     description: { type: localizedTextSchema, required: true },
+    detailedDescription: { type: localizedTextSchema, default: null },
     location: { type: pointSchema, required: true },
     category: { type: String, required: true, enum: PLACE_CATEGORIES },
     interests: {
@@ -87,6 +129,7 @@ export function createPlaceSchema() {
       validate: { validator: value => Array.isArray(value) && value.length > 0, message: 'At least one interest is required' },
     },
     visitMinutes: { type: Number, required: true, min: 1, validate: Number.isInteger },
+    routeOrder: { type: Number, default: null, min: 1, validate: { validator: value => value === null || Number.isInteger(value), message: 'routeOrder must be a positive integer or null' } },
     costMinor: { type: Number, default: null, min: 0, validate: { validator: value => value === null || Number.isInteger(value), message: 'costMinor must be a non-negative integer or null' } },
     currency: { type: String, trim: true, uppercase: true, default: null, match: /^[A-Z]{3}$/ },
     openingHours: { type: Schema.Types.Mixed, default: null },
@@ -206,6 +249,9 @@ export function createPassportSchema() {
     if (!this.userId && !this.sessionId) this.invalidate('identityKey', 'Passport requires userId or sessionId');
   });
 
+  schema.index({ userId: 1 });
+  schema.index({ sessionId: 1 });
+
   return schema;
 }
 
@@ -214,6 +260,8 @@ export function createJourneySchema() {
     placeId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },
     slug: requiredText,
     name: { type: localizedTextSchema, required: true },
+    description: { type: localizedTextSchema, default: null },
+    detailedDescription: { type: localizedTextSchema, default: null },
     location: { type: pointSchema, default: null },
     category: { type: String, required: true, enum: PLACE_CATEGORIES },
     interests: { type: [{ type: String, enum: PLACE_INTERESTS }], default: [] },
@@ -239,6 +287,7 @@ export function createJourneySchema() {
     startLocation: requiredText,
     startCoordinates: { type: pointSchema, default: null },
     destinationCoordinates: { type: pointSchema, default: null },
+    datasetVersion: nullableText,
     availableHours: { type: Number, required: true, min: 0.5, max: 24 },
     budgetMinor: { type: Number, required: true, min: 0, validate: Number.isInteger },
     currency: { type: String, trim: true, uppercase: true, default: 'ILS', match: /^[A-Z]{3}$/ },
@@ -277,6 +326,9 @@ export function createJourneySchema() {
     if (this.availableHours <= 0) this.invalidate('availableHours', 'availableHours must be positive');
     if (this.budgetMinor < 0) this.invalidate('budgetMinor', 'budgetMinor must be non-negative');
   });
+
+  schema.index({ userId: 1, createdAt: -1 });
+  schema.index({ sessionId: 1, createdAt: -1 });
 
   return schema;
 }

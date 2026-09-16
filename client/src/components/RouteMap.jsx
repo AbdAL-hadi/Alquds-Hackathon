@@ -1,50 +1,81 @@
-import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
+import { divIcon } from 'leaflet';
+import { CircleMarker, Marker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { useEffect, useMemo } from 'react';
+import { buildRouteMarkerData } from './routeMarkerData.js';
+import { localizedValue } from '../services/text.js';
 
 const JERUSALEM_CENTER = [31.7784, 35.2296];
+const AR_MARKER = '\u0627\u0644\u0645\u062d\u0637\u0629';
+const AR_MARKER_DETAIL = '\u062a\u0641\u0627\u0635\u064a\u0644 \u0647\u0630\u0627 \u0627\u0644\u0645\u0643\u0627\u0646 \u0645\u062a\u0627\u062d\u0629 \u0645\u0646 \u0635\u0641\u062d\u0629 \u0627\u0644\u0645\u0643\u0627\u0646.';
 
 function toLatLng(point) {
-  if (Array.isArray(point)) return [point[1], point[0]];
+  if (Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)) return [point[1], point[0]];
   const coordinates = point?.coordinates;
-  if (Array.isArray(coordinates)) return [coordinates[1], coordinates[0]];
+  if (Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isFinite)) {
+    return [coordinates[1], coordinates[0]];
+  }
   return null;
+}
+
+function geometryToPositions(geometry) {
+  const coordinates = geometry?.type === 'LineString'
+    ? geometry.coordinates
+    : Array.isArray(geometry)
+      ? geometry
+      : [];
+  return Array.isArray(coordinates) ? coordinates.map(toLatLng).filter(Boolean) : [];
+}
+
+function markerIcon(state, index) {
+  return divIcon({
+    className: `journey-marker journey-marker--${state}`,
+    html: `<span>${String(index + 1).padStart(2, '0')}</span>`,
+    iconSize: state === 'current' ? [38, 38] : [32, 32],
+    iconAnchor: state === 'current' ? [19, 19] : [16, 16],
+    popupAnchor: [0, -18],
+  });
 }
 
 function FitBounds({ positions }) {
   const map = useMap();
   useEffect(() => {
-    if (positions.length >= 2) map.fitBounds(positions, { padding: [24, 24] });
-    else if (positions.length === 1) map.setView(positions[0], 16);
+    const updateMap = () => {
+      map.invalidateSize();
+      if (positions.length >= 2) map.fitBounds(positions, { padding: [24, 24] });
+      else if (positions.length === 1) map.setView(positions[0], 16);
+    };
+    if (typeof requestAnimationFrame !== 'function') {
+      updateMap();
+      return undefined;
+    }
+    const frame = requestAnimationFrame(updateMap);
+    return () => cancelAnimationFrame(frame);
   }, [map, positions]);
   return null;
 }
 
-export default function RouteMap({ geometry, stops = [], progress, currentPosition, nextRoute, className = '' }) {
-  const routePositions = useMemo(() => (
-    geometry?.type === 'LineString' ? geometry.coordinates.map(toLatLng).filter(Boolean) : []
-  ), [geometry]);
-  const nextRoutePositions = useMemo(() => (
-    nextRoute?.geometry?.type === 'LineString' ? nextRoute.geometry.coordinates.map(toLatLng).filter(Boolean) : []
-  ), [nextRoute]);
-  const stopPositions = stops.map(stop => ({ ...stop, position: toLatLng(stop.location) })).filter(stop => stop.position);
+export default function RouteMap({ geometry, fallbackGeometry, routeSource, stops = [], progress, currentPosition, nextRoute, showLegend = false, className = '', onExplorePlace }) {
+  const routePositions = useMemo(() => geometryToPositions(geometry), [geometry]);
+  const fallbackGeometryPositions = useMemo(() => geometryToPositions(fallbackGeometry), [fallbackGeometry]);
+  const nextRoutePositions = useMemo(() => geometryToPositions(nextRoute?.geometry), [nextRoute]);
+  const stopPositions = useMemo(() => buildRouteMarkerData(stops, progress), [stops, progress]);
+  const fallbackRoutePositions = fallbackGeometryPositions.length >= 2
+    ? fallbackGeometryPositions
+    : stopPositions.map(stop => stop.position);
   const userPosition = currentPosition ? [currentPosition.latitude, currentPosition.longitude] : null;
-  const allPositions = [...routePositions, ...nextRoutePositions, ...stopPositions.map(stop => stop.position), ...(userPosition ? [userPosition] : [])];
+  const allPositions = [...routePositions, ...nextRoutePositions, ...fallbackRoutePositions, ...(userPosition ? [userPosition] : [])];
 
   if (!allPositions.length) {
     return (
       <div className={`map-fallback ${className}`}>
-        <strong>Live route map unavailable</strong>
-        <span>Showing the estimated journey details instead.</span>
+        <strong>{stops.length ? 'Route geometry unavailable' : 'No stops are available'}</strong>
+        <span>{stops.length ? 'Showing the estimated journey details instead.' : 'Add places to this journey to see them on the map.'}</span>
       </div>
     );
   }
 
-  const visited = new Set(progress?.visitedStops || []);
-  const skipped = new Set(progress?.skippedStops || []);
-  const currentIndex = progress?.currentStopIndex ?? 0;
-
   return (
-    <div className={`route-map ${className}`}>
+    <div className={`route-map ${className}`} data-route-source={routeSource || (routePositions.length ? 'live' : 'fallback')}>
       <MapContainer center={allPositions[0] || JERUSALEM_CENTER} zoom={15} scrollWheelZoom={false} className="leaflet-route-map">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -52,32 +83,40 @@ export default function RouteMap({ geometry, stops = [], progress, currentPositi
         />
         <FitBounds positions={allPositions} />
         {routePositions.length >= 2 && <Polyline positions={routePositions} pathOptions={{ color: '#b88a44', weight: 5, opacity: 0.85 }} />}
+        {!routePositions.length && fallbackRoutePositions.length >= 2 && <Polyline positions={fallbackRoutePositions} pathOptions={{ color: '#b88a44', weight: 4, opacity: 0.7, dashArray: '7 6' }} />}
         {nextRoutePositions.length >= 2 && <Polyline positions={nextRoutePositions} pathOptions={{ color: '#153b32', weight: 5, opacity: 0.9 }} />}
-        {stopPositions.map((stop, index) => {
-          const done = visited.has(stop.placeId) || skipped.has(stop.placeId);
-          const isCurrent = index === currentIndex && !done;
-          return (
-            <CircleMarker
-              key={stop.placeId || stop.slug || index}
-              center={stop.position}
-              radius={isCurrent ? 9 : 7}
-              pathOptions={{
-                color: isCurrent ? '#b88a44' : done ? '#153b32' : '#f7f4ed',
-                fillColor: done ? '#153b32' : isCurrent ? '#b88a44' : '#f7f4ed',
-                fillOpacity: 1,
-                weight: 3,
-              }}
-            >
-              <Tooltip>{stop.name?.en || stop.slug || `Stop ${index + 1}`}</Tooltip>
-            </CircleMarker>
-          );
-        })}
+        {stopPositions.map((stop, index) => (
+          <Marker
+            key={stop.placeId == null ? stop.slug || index : String(stop.placeId)}
+            position={stop.position}
+            icon={markerIcon(stop.state, index)}
+          >
+            <Popup>
+              <div className="marker-popup" dir="rtl">
+                <strong>{localizedValue(stop.name, 'ar') || stop.slug || AR_MARKER + ' ' + (index + 1)}</strong>
+                <span>{stop.category || 'place'}</span>
+                <p>{localizedValue(stop.description, 'ar') || AR_MARKER_DETAIL}</p>
+                <button type="button" onClick={() => onExplorePlace?.({ ...stop, placeId: stop.placeId == null ? '' : String(stop.placeId) })}>
+                  Explore this place
+                </button>
+              </div>
+            </Popup>
+            <Tooltip>{localizedValue(stop.name, 'en') || stop.slug || 'Stop ' + (index + 1)}</Tooltip>
+          </Marker>
+        ))}
         {userPosition && (
           <CircleMarker center={userPosition} radius={8} pathOptions={{ color: '#ffffff', fillColor: '#2f80ed', fillOpacity: 1, weight: 3 }}>
             <Tooltip>Your current position</Tooltip>
           </CircleMarker>
         )}
       </MapContainer>
+      {showLegend && (
+        <div className="route-map-legend" aria-label="Route legend">
+          <span><i className="route-map-legend__dot route-map-legend__dot--done" />Done</span>
+          <span><i className="route-map-legend__dot route-map-legend__dot--current" />Here</span>
+          <span><i className="route-map-legend__dot route-map-legend__dot--upcoming" />Ahead</span>
+        </div>
+      )}
     </div>
   );
 }

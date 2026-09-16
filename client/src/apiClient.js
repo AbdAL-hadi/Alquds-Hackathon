@@ -8,6 +8,10 @@ export class ApiError extends Error {
   }
 }
 
+function logRequest(message, ...args) {
+  if (import.meta.env?.DEV) console.debug(`[api] ${message}`, ...args);
+}
+
 export async function apiClient(path, { timeoutMs = 12000, signal, ...options } = {}) {
   const controller = new AbortController();
   let timedOut = false;
@@ -15,23 +19,33 @@ export async function apiClient(path, { timeoutMs = 12000, signal, ...options } 
   if (signal?.aborted) controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const requestUrl = `/api${path}`;
+  logRequest(`request ${options.method || 'GET'} ${requestUrl}`);
   try {
-    const response = await fetch(`/api${path}`, {
+    const response = await fetch(requestUrl, {
       ...options,
       headers: { Accept: 'application/json', ...options.headers },
+      credentials: options.credentials || 'include',
       cache: 'no-store',
       signal: controller.signal,
     });
+    logRequest(`response ${response.status} ${options.method || 'GET'} ${requestUrl}`);
+    if (response.status === 204) return null;
     let data;
     try { data = await response.json(); } catch (error) {
       if (controller.signal.aborted) throw error;
       throw new ApiError('تعذّر قراءة رد الخادم. تحقق من تشغيله ثم أعد المحاولة.', { status: response.status, code: 'INVALID_RESPONSE' });
     }
     if (!response.ok) {
-      throw new ApiError('تعذّر إكمال الطلب. أعد المحاولة.', { status: response.status, data, code: 'HTTP_ERROR' });
+      throw new ApiError('تعذّر إكمال الطلب. أعد المحاولة.', {
+        status: response.status,
+        data,
+        code: data?.error?.code || 'HTTP_ERROR',
+      });
     }
     return data;
   } catch (error) {
+    logRequest(`error ${options.method || 'GET'} ${requestUrl}`, error?.status || error?.code || error?.name || 'network');
     if (error instanceof ApiError) throw error;
     if (signal?.aborted && !timedOut) throw error;
     throw new ApiError(timedOut

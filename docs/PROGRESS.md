@@ -302,3 +302,68 @@ Remaining limitations:
 - A real ORS key is required for live provider smoke tests.
 - Browser GPS interaction still needs a human/device smoke test because automated Node tests mock geolocation.
 - The current UI flow remains partly prototype-style; the integrated journey path now creates a real saved journey, but not every older static screen has been fully converted to data-driven content.
+
+# Phase 1 Accounts and owned Journey/Passport - 2026-09-16
+
+Implemented:
+
+- Added `User` and `UserSession` models. `User` stores display name, normalized unique email, scrypt password hash, optional avatar URL, language, and timestamps.
+- Added `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and `PATCH /api/auth/me`.
+- Added HttpOnly SameSite cookie sessions with hashed tokens, expiry, logout invalidation, generic login errors, and server-side password hashing.
+- Added ownership checks to authenticated Journey details, list, status, Guide Mode, progress, visit, skip, and completion operations.
+- Added authenticated Passport identity resolution. Guest `sessionId` access remains supported for legacy/demo flows.
+- Added idempotent guest-to-user migration for journeys and passports during registration.
+- Added client `authApi.js`, startup `/api/auth/me` restoration, owned journey/passport restoration, login/register entry point, and logout control.
+
+Verified:
+
+- Auth integration tests cover register, duplicate email, login success/failure, logout, `/me`, guest Journey/Passport claim, repeated claim, and cross-user Journey protection.
+- Existing ORS, Leaflet, planner, Guide Mode, Passport, place, and admin behavior remains covered by the existing test suites.
+
+Remaining phases:
+
+- Phase 2 is complete: public Feed with persistent media storage and upload validation.
+- Phase 3 remains: combined Profile + Passport and final navigation merge.
+
+# Phase 2 Feed photo sharing - 2026-09-16
+
+Implemented:
+
+- Added `FeedPost` with user, optional journey/place links, Cloudinary URL/public ID, caption, visibility, status, timestamps, and feed indexes.
+- Added server-only Cloudinary signed upload/delete integration with `multer` memory storage, MIME/extension/magic-byte checks, one-file enforcement, and a 5 MB limit.
+- Added authenticated Feed create/delete endpoints, public pagination/detail endpoints, journey ownership checks, ordered-stop linking, safe public author data, and admin-token deletion.
+- Added the Home/Journey/Feed/Passport navigation and a centered RTL Feed screen with loading, empty, error/retry, lazy images, pagination, upload preview, upload errors, and owner deletion.
+- Added a share-photo action from Active Journey that opens Feed with the current journey and current stop preselected.
+
+Verified:
+
+- Feed integration coverage includes unauthenticated upload, mocked storage upload, invalid files, size limits, missing storage configuration, journey/place ownership, public pagination/privacy, owner deletion, and admin deletion.
+- Client coverage includes Feed API FormData behavior and Feed navigation/upload/error/delete wiring.
+
+Remaining limitations:
+
+- Cloudinary credentials are required for real uploads; tests use a mocked provider.
+- Feed has no likes, comments, follows, messaging, video uploads, or Profile + Passport merge. Those remain outside Phase 2.
+
+# Phase 3 Profile and Passport - 2026-09-16
+
+Implemented:
+
+- Added authenticated `GET /api/profile` and `PATCH /api/profile` endpoints. Profile identity comes from the HttpOnly session cookie, never from a client-selected `userId`.
+- Added safe owner-only Profile aggregation for the public user projection, Passport data, journey summaries with progress, and the user's non-archived Feed posts/count.
+- Renamed the bottom navigation tab from Passport to Profile and added a guest welcome state with explicit Login and Create Account actions.
+- Replaced static Passport values with persisted stamps, challenges, visited-place totals, completed journeys, and local-impact data while preserving existing Passport award/recalculation logic.
+- Added profile editing for display name, language, and optional avatar URL, plus owner-only Feed post deletion through the existing Feed delete API.
+- Added loading, error/retry, empty journey/stamp/challenge/post states and kept the screen inside the centered mobile app shell.
+
+Verified:
+
+- Integration coverage checks unauthenticated access, current-user isolation, Passport/journey/feed aggregation, safe profile updates, protected-field resistance, logout-compatible auth, idempotent stamps, and guest-to-user Passport migration.
+- Client coverage checks Profile API paths, cookie credentials, guest actions, Profile navigation, real Passport rendering, journey/post rendering, deletion, and UI states.
+- `npm.cmd test`, `npm.cmd run test:integration`, and `npm.cmd run build` pass. Vite still reports the existing Leaflet bundle-size warning.
+
+Remaining limitations:
+
+- Profile shows the first 20 own Feed posts; full history remains available through the Feed tab pagination.
+- Avatar upload is not introduced in Phase 3; the safe `avatarUrl` field can reference an existing URL.
+- The test environment uses MongoMemoryServer and a mocked media provider; production MongoDB and Cloudinary credentials are still required.

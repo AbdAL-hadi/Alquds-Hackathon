@@ -337,7 +337,7 @@ Final known limitations:
 
 - Demo content is synthetic and should be reviewed before production.
 - Admin auth is token-based, not role-based.
-- No GPS, maps, payments, AI generation, or external data providers are used.
+- Browser GPS, Leaflet maps, and the optional ORS provider are available; payments and AI generation are not included.
 - Local impact is an educational estimate from stored metadata.
 ## Live GPS and ORS routing
 
@@ -365,3 +365,72 @@ npm.cmd run dev
 ```
 
 Open `http://127.0.0.1:5173`. Browser geolocation works on `localhost`/`127.0.0.1` and on HTTPS origins. The app asks for location only after the user selects **Use my location** or starts navigation. If permission is denied, GPS times out, ORS is missing/rate-limited/unavailable, or no live geometry exists, the existing estimated route and static RouteEdge planner remain available with a clear fallback warning.
+
+## Real Old City demo dataset
+
+The main journey flow requests dataset `real-v1`, seeded by `npm.cmd run db:seed` alongside the original `demo-v1` fixture. It contains exactly five ordered stops: Damascus Gate / Bab al-Amud, Souq al-Qattanin, Al-Aqsa Mosque / Al-Haram al-Sharif, Via Dolorosa, and the Church of the Holy Sepulchre. The records include bilingual names, short and detailed descriptions, GeoJSON coordinates, source records, and no media fields.
+
+The journey map renders markers only for `orderedStops`. Each marker opens a popup and a place-details sheet; the sheet reuses `GET /api/places/:id` for detailed Arabic content and sources. The **Navigate to this place** action selects that stop in the existing Active Journey and uses the existing ORS flow, with the static route fallback preserved.
+
+## Phase 1 - Accounts and owned progress
+
+Phase 1 adds persistent accounts without removing the guest flow. Passwords are hashed server-side with Node `scrypt`; the browser receives only an HttpOnly, SameSite session cookie. The raw session token is never stored in MongoDB.
+
+Authentication endpoints:
+
+```http
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
+GET /api/auth/me
+PATCH /api/auth/me
+```
+
+Authenticated journey and passport requests are scoped to the user from the session cookie. Guests continue to use `sessionId: local-demo-session`. When registration includes that guest session ID, unclaimed guest journeys are attached to the new user and the passport identity changes from `session:<sessionId>` to `user:<userId>`. The claim is idempotent and never overwrites records already owned by another user.
+
+The client calls `/api/auth/me` on startup, shows a restore state, and loads the user's saved journey and passport data. The current Passport tab remains separate from Feed; the combined Profile + Passport work is intentionally scheduled for Phase 3.
+
+For production HTTPS, set `AUTH_COOKIE_SECURE=true` in `server/.env`. Do not place passwords, MongoDB URIs, session tokens, or other secrets in `client/.env` or any `VITE_` variable.
+
+## Phase 2 - Feed photo sharing
+
+Phase 2 adds a public Feed for authenticated photo sharing. Images are uploaded to Cloudinary through the server and only the resulting public URL and Cloudinary public ID are stored in MongoDB. Images and base64 data are never stored in `FeedPost`.
+
+Configure the server only:
+
+```env
+MEDIA_PROVIDER=cloudinary
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+```
+
+Do not put these values in `client/.env`, any `VITE_` variable, browser code, logs, or committed files. If the values are missing, uploads return `503 MEDIA_STORAGE_NOT_CONFIGURED` instead of pretending to succeed. Uploads accept one JPEG, PNG, or WebP image up to 5 MB.
+
+Feed endpoints:
+
+```http
+GET /api/feed?page=1&limit=10
+GET /api/feed/posts/:id
+POST /api/feed/posts
+DELETE /api/feed/posts/:id
+```
+
+The POST request is authenticated `multipart/form-data` with `image`, optional Arabic `caption`, and optional `journeyId`/`placeId`. A linked journey must belong to the authenticated user, and a linked place must be one of its ordered stops. Public responses expose only the author's display name, place name, safe journey context, image URL, caption, and timestamps. Owners can delete their own posts; the configured `X-Admin-Token` can delete any post. Private posts are excluded from the public Feed.
+
+The client now has Home, Journey, Feed, and Profile tabs. Profile is authenticated and combines the user's safe account data, Passport progress, owned journeys, and own Feed posts.
+
+## Phase 3 - Profile and Passport
+
+Phase 3 merges Passport into an authenticated Profile page. The Profile tab shows the current user's display name, owner-only email, avatar placeholder, summary statistics, real Passport stamps and challenges, local-impact summary, saved journey summaries with progress, and their own Feed posts with owner-only deletion.
+
+Profile endpoints:
+
+```http
+GET /api/profile
+PATCH /api/profile
+```
+
+Both endpoints use the HttpOnly session cookie. The server never trusts a frontend `userId` for Profile data. Profile updates accept only `displayName`, `preferredLanguage`, and `avatarUrl`; password, ownership, roles, timestamps, and Passport counters remain server-controlled. Guests still see a Profile welcome screen with Login and Create Account actions, while their existing guest Journey and Passport data remains available until they choose to register.
+
+Phase 3 keeps Passport awarding, challenge recalculation, local-impact calculation, Guide Mode, ORS, Leaflet, Feed upload, and Feed privacy behavior unchanged. It does not add likes, comments, follows, messaging, or videos.

@@ -14,14 +14,15 @@ const JourneyIcon = () => (
   </svg>
 );
 
-const ExploreIcon = () => (
+const FeedIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="11" cy="11" r="7.5" />
-    <path d="M20.5 20.5l-3.8-3.8" />
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8" cy="9" r="1.5" />
+    <path d="M3 16l4.5-4.5 3.5 3 2.5-2.5L21 17" />
   </svg>
 );
 
-const PassportIcon = () => (
+const ProfileIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="4" y="2.5" width="16" height="19" rx="2.5" />
     <circle cx="12" cy="10" r="3" />
@@ -32,8 +33,8 @@ const PassportIcon = () => (
 const tabs = [
   ['home', 'Home', HomeIcon],
   ['journey', 'Journey', JourneyIcon],
-  ['explore', 'Explore', ExploreIcon],
-  ['passport', 'Passport', PassportIcon],
+  ['feed', 'Feed', FeedIcon],
+  ['profile', 'Profile', ProfileIcon],
 ];
 
 export default function BottomNav({ active, onChange }) {

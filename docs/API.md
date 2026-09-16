@@ -2,6 +2,66 @@
 
 جميع الردود JSON. عنوان التطوير المباشر `http://127.0.0.1:3001`، ومن الواجهة استخدم المسارات النسبية `/api/...` عبر Vite proxy. لا تُخزن ردود health مؤقتًا.
 
+## Authentication (Phase 1)
+
+Authentication uses a persistent server-side session. Passwords are hashed with Node `scrypt`. The browser receives an HttpOnly, SameSite cookie named `qudspath_session`; only its hash is stored in `UserSession`.
+
+### `POST /api/auth/register`
+
+Accepts `displayName`, `email`, `password`, and an optional guest `sessionId`. A successful registration returns the public user object and sets the session cookie. If the guest session contains unclaimed data, its journeys and passport are claimed by the new user.
+
+### `POST /api/auth/login`
+
+Accepts `email` and `password`. Invalid credentials always return `401 INVALID_CREDENTIALS` with the generic message `Invalid email or password`.
+
+### `POST /api/auth/logout`
+
+Deletes the current server session and clears the cookie. Returns `204`.
+
+### `GET /api/auth/me`
+
+Returns the authenticated public user as `{ data: user }`, or `401 AUTHENTICATION_REQUIRED`.
+
+### `PATCH /api/auth/me`
+
+Authenticated users may update `displayName`, `preferredLanguage`, and `avatarUrl`. Email and password changes are not part of Phase 1.
+
+Journey and passport endpoints use the authenticated cookie identity when present. Guest callers may continue using their `sessionId`; a client-supplied `userId` cannot select another authenticated user's records.
+
+## Feed photo sharing (Phase 2)
+
+`FeedPost` stores `authorId`, optional `journeyId` and `placeId`, a Cloudinary `imageUrl`, optional `storagePublicId` and caption, plus `visibility` and `status`. It never stores an image file or base64 payload. The server uses `multer` memory storage and accepts one JPEG, PNG, or WebP image no larger than 5 MB.
+
+### `GET /api/feed?page=1&limit=10`
+
+Returns published public posts newest first with pagination. Each post exposes a safe author object containing only `id` and `displayName`, an optional place name, an optional journey ID as context, the image URL, caption, and timestamps. Email, password fields, and private journey details are never included.
+
+### `GET /api/feed/posts/:id`
+
+Returns a public post. An authenticated owner may also read their own non-archived private post; other private posts return `404`.
+
+### `POST /api/feed/posts`
+
+Requires authentication and accepts `multipart/form-data` fields: `image`, optional `caption`, `journeyId`, and `placeId`. The journey must belong to the authenticated user. When a place is supplied with a journey, it must be present in that journey's `orderedStops`; this is a content link and does not claim GPS verification. Missing Cloudinary configuration returns `503 MEDIA_STORAGE_NOT_CONFIGURED`.
+
+### `DELETE /api/feed/posts/:id`
+
+The post owner may delete their post. A request carrying the configured `X-Admin-Token` may delete any post. The Feed record is removed and Cloudinary cleanup is attempted; the linked user, journey, passport, and place are never removed. Invalid files return a safe error, including `400 INVALID_IMAGE_TYPE` or `413 FILE_TOO_LARGE`.
+
+Cloudinary configuration belongs only in `server/.env`: `MEDIA_PROVIDER`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. These values are never sent to React or logged.
+
+## Profile + Passport (Phase 3)
+
+### `GET /api/profile`
+
+Requires the authenticated `qudspath_session` cookie. The server resolves the user ID from that cookie and returns `{ data: { user, passport, journeys, feedPosts, feedPostCount } }`. Journey rows are safe summaries with progress counts. Feed rows are limited to the current user's non-archived posts and expose no email, password material, session token, or storage secret. Query parameters cannot select another user's data.
+
+### `PATCH /api/profile`
+
+Requires authentication and accepts only safe profile fields: `displayName`, `preferredLanguage` (`ar` or `en`), and optional `avatarUrl`. The response is the same public user shape used by `/api/auth/me`; ownership, password, role, timestamp, and Passport fields are ignored and never returned.
+
+The Profile client keeps the existing guest session and does not create an account automatically. Registering with the guest session still claims its unowned journeys and Passport stamps through the existing idempotent migration.
+
 ## `GET /api/health`
 
 يفحص الخادم واتصال MongoDB الحالي عبر ping حقيقي.

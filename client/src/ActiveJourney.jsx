@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import NearbyEssentialsSheet from './NearbyEssentialsSheet.jsx';
 import RouteMap from './components/RouteMap.jsx';
+import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
 import { distanceMeters, watchLocation } from './services/geolocation.js';
 import { getWalkingDirections } from './services/routesApi.js';
 import { markStopVisited } from './journeyApi.js';
+import { localizedValue } from './services/text.js';
 
 const CONDITIONS = [
   ['Slight incline', 'neutral'],
@@ -17,7 +19,7 @@ const ARRIVAL_THRESHOLD_METERS = 50;
 const ROUTE_REFRESH_METERS = 35;
 const ROUTE_REFRESH_MS = 30000;
 
-export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
+export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = false, onBack, onAdjust, onArrive, onSharePhoto }) {
   const [navigating, setNavigating] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
@@ -27,12 +29,20 @@ export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
   const [nextRoute, setNextRoute] = useState(null);
   const [routeError, setRouteError] = useState('');
   const [arriving, setArriving] = useState(false);
+  const [selectedPlace, setSelectedPlace] = useState(null);
+  const [localTargetId, setLocalTargetId] = useState(null);
   const lastRouteRef = useRef({ position: null, time: 0, stopId: null });
+
+  useEffect(() => {
+    if (autoNavigate) setNavigating(true);
+  }, [autoNavigate]);
 
   const progress = journey?.progress || { currentStopIndex: 0, visitedStops: [], skippedStops: [] };
   const stops = journey?.orderedStops || [];
-  const nextStop = stops[progress.currentStopIndex] || null;
-  const afterStop = stops[progress.currentStopIndex + 1] || null;
+  const requestedTargetIndex = stops.findIndex(stop => stop.placeId === (localTargetId || targetPlaceId));
+  const targetIndex = requestedTargetIndex >= 0 ? requestedTargetIndex : progress.currentStopIndex;
+  const nextStop = stops[targetIndex] || null;
+  const afterStop = stops[targetIndex + 1] || null;
   const nextStopCoordinates = toCoordinateObject(nextStop?.location);
   const stopDistance = currentPosition && nextStopCoordinates ? distanceMeters(currentPosition, nextStopCoordinates) : null;
   const isNearStop = Number.isFinite(stopDistance) && stopDistance <= ARRIVAL_THRESHOLD_METERS;
@@ -114,12 +124,13 @@ export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
         currentPosition={currentPosition}
         nextRoute={nextRoute}
         className="active-leaflet-map"
+        onExplorePlace={setSelectedPlace}
       />
 
       <div className="active-card-wrap">
         <article className="active-card">
           <p className="active-kicker">Next stop</p>
-          <h2>{nextStop?.name?.en || 'Souq Al-Qattanin'}</h2>
+          <h2>{localizedValue(nextStop?.name, 'en') || 'Souq Al-Qattanin'}</h2>
 
           <div className="active-distance">
             <strong>{routeMinutes || nextStop?.travelFromPreviousMinutesEstimate || 8}</strong><span>min</span><em /> <b>{routeDistance ? `${routeDistance} m` : stopDistance ? `${Math.round(stopDistance)} m` : 'Estimated'}</b>
@@ -171,7 +182,7 @@ export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
           <span />
           <div>
             <p>After this</p>
-            <h3>{afterStop ? `${afterStop.name?.en || afterStop.slug} - ${afterStop.visitMinutesEstimate} min visit` : 'Final stop'}</h3>
+            <h3>{afterStop ? localizedValue(afterStop.name, 'en') + ' - ' + afterStop.visitMinutesEstimate + ' min visit' : 'Final stop'}</h3>
           </div>
           <ChevronIcon />
         </article>
@@ -179,6 +190,7 @@ export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
         <button type="button" className="adjust-link pressable" onClick={() => setAdjustOpen(true)}>
           Adjust Journey
         </button>
+        {onSharePhoto && <button type="button" className="active-share-photo pressable" onClick={onSharePhoto}>Share a journey photo</button>}
       </div>
 
       {adjustOpen && (
@@ -220,6 +232,18 @@ export default function ActiveJourney({ journey, onBack, onAdjust, onArrive }) {
 
       {nearbyOpen && (
         <NearbyEssentialsSheet onClose={() => setNearbyOpen(false)} onAddStop={() => setNearbyOpen(false)} />
+      )}
+      {selectedPlace && (
+        <PlaceDetailsSheet
+          placeId={selectedPlace.placeId}
+          initialPlace={selectedPlace}
+          onClose={() => setSelectedPlace(null)}
+          onNavigate={(place) => {
+            setLocalTargetId(place.placeId);
+            setSelectedPlace(null);
+            setNavigating(true);
+          }}
+        />
       )}
     </section>
   );

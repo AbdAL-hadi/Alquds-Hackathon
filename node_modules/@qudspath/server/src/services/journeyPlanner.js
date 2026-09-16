@@ -41,6 +41,9 @@ export function normalizeJourneyPreferences(input = {}) {
   const startLocation = typeof input.startLocation === 'string' ? input.startLocation.trim() : '';
   const startCoordinates = normalizeCoordinateObject(input.startCoordinates);
   const destinationCoordinates = normalizeCoordinateObject(input.destinationCoordinates);
+  const datasetVersion = typeof input.datasetVersion === 'string' && input.datasetVersion.trim()
+    ? input.datasetVersion.trim()
+    : null;
 
   if (!selectedDate || Number.isNaN(selectedDate.getTime())) errors.push({ field: 'selectedDate', message: 'selectedDate must be a valid date' });
   if (!startLocation) errors.push({ field: 'startLocation', message: 'startLocation is required' });
@@ -62,6 +65,7 @@ export function normalizeJourneyPreferences(input = {}) {
     startLocation,
     startCoordinates,
     destinationCoordinates,
+    datasetVersion,
     availableHours,
     budgetMinor,
     currency: typeof input.currency === 'string' ? input.currency.toUpperCase() : 'ILS',
@@ -146,6 +150,9 @@ function scorePlace(place, preferences) {
 }
 
 function orderPlaces(places, routeLookup, warnings, preferences) {
+  if (places.length && places.every(place => Number.isInteger(place.routeOrder))) {
+    return [...places].sort((a, b) => a.routeOrder - b.routeOrder);
+  }
   const remaining = [...places].sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
   const ordered = [];
   while (remaining.length) {
@@ -220,6 +227,8 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
       placeId: id(place.id ?? place._id),
       slug: place.slug,
       name: place.name,
+      description: place.description || null,
+      detailedDescription: place.detailedDescription || null,
       location: place.location || null,
       category: place.category,
       interests: place.interests || [],

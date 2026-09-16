@@ -30,6 +30,18 @@ function validIdentity(value) {
   return value === undefined || (typeof value === 'string' && value.trim().length > 0 && value.length <= 160);
 }
 
+function requestIdentity(req, authEnabled, { includeBody = false } = {}) {
+  if (!authEnabled) return null;
+  if (req.auth?.userId) return { userId: req.auth.userId, sessionId: null };
+  const source = includeBody ? { ...req.query, ...req.body } : req.query;
+  const sessionId = typeof source.sessionId === 'string' ? source.sessionId.trim() : '';
+  return sessionId && sessionId.length <= 160 ? { userId: null, sessionId } : null;
+}
+
+function identityError(res) {
+  return error(res, 400, 'JOURNEY_IDENTITY_REQUIRED', 'A user account or guest session is required');
+}
+
 function sendGuideResult(res, result) {
   if (result?.error === 'NOT_FOUND') return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
   if (result?.error === 'ARCHIVED') return error(res, 409, 'JOURNEY_ARCHIVED', 'Archived journey cannot be modified');
@@ -80,10 +92,18 @@ async function attachLiveRoute(plan, routeService) {
   }
 }
 
-async function buildPlan(req, res, journeyRepository, routeService) {
+async function buildPlan(req, res, journeyRepository, routeService, authEnabled) {
   try {
-    const planningData = await journeyRepository.getPlanningData();
-    const plan = planJourney(req.body, planningData);
+    const planningData = await journeyRepository.getPlanningData({ datasetVersion: req.body?.datasetVersion || null });
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) {
+      identityError(res);
+      return null;
+    }
+    const input = authEnabled
+      ? { ...req.body, userId: identity.userId, sessionId: identity.sessionId }
+      : req.body;
+    const plan = planJourney(input, planningData);
     return attachLiveRoute(plan, routeService);
   } catch (err) {
     if (err instanceof JourneyValidationError) {
@@ -94,19 +114,19 @@ async function buildPlan(req, res, journeyRepository, routeService) {
   }
 }
 
-export function createJourneysRouter({ isDatabaseReady, journeyRepository, routeService }) {
+export function createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled = false }) {
   const router = express.Router();
 
   router.post('/preview', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
-    const plan = await buildPlan(req, res, journeyRepository, routeService);
+    const plan = await buildPlan(req, res, journeyRepository, routeService, authEnabled);
     if (!plan) return;
     res.status(200).json({ data: presentJourneyPreview(plan) });
   });
 
   router.post('/', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
-    const plan = await buildPlan(req, res, journeyRepository, routeService);
+    const plan = await buildPlan(req, res, journeyRepository, routeService, authEnabled);
     if (!plan) return;
     const saved = await journeyRepository.createFromPlan(plan);
     res.status(201).json(saved);
@@ -114,6 +134,11 @@ export function createJourneysRouter({ isDatabaseReady, journeyRepository, route
 
   router.get('/', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
+    if (authEnabled) {
+      const identity = requestIdentity(req, true);
+      if (!identity) return identityError(res);
+      return res.status(200).json(await journeyRepository.listForIdentity(identity));
+    }
     if (!validIdentity(req.query.userId) || !validIdentity(req.query.sessionId)) {
       return error(res, 400, 'INVALID_JOURNEY_QUERY', 'Invalid userId or sessionId query');
     }
@@ -130,7 +155,9 @@ export function createJourneysRouter({ isDatabaseReady, journeyRepository, route
     if (!JOURNEY_STATUSES.includes(status)) {
       return error(res, 400, 'INVALID_JOURNEY_STATUS', 'Invalid journey status');
     }
-    const result = await journeyRepository.updateStatus(req.params.id, status);
+    const identity = requestIdentity(req, authEnabled);
+    if (authEnabled && !identity) return identityError(res);
+    const result = await journeyRepository.updateStatus(req.params.id, status, identity);
     if (!result) return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
     res.status(200).json(result);
   });
@@ -138,45 +165,59 @@ export function createJourneysRouter({ isDatabaseReady, journeyRepository, route
   router.post('/:id/start', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
-    return sendGuideResult(res, await journeyRepository.startJourney(req.params.id));
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    return sendGuideResult(res, await journeyRepository.startJourney(req.params.id, identity));
   });
 
   router.get('/:id/guide', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
-    return sendGuideResult(res, await journeyRepository.getGuide(req.params.id));
+    const identity = requestIdentity(req, authEnabled);
+    if (authEnabled && !identity) return identityError(res);
+    return sendGuideResult(res, await journeyRepository.getGuide(req.params.id, identity));
   });
 
   router.patch('/:id/progress', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
-    return sendGuideResult(res, await journeyRepository.updateProgress(req.params.id, req.body));
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    return sendGuideResult(res, await journeyRepository.updateProgress(req.params.id, req.body, identity));
   });
 
   router.post('/:id/stops/:stopId/visit', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
     if (!validObjectId(req.params.stopId)) return error(res, 400, 'INVALID_JOURNEY_STOP_ID', 'Invalid journey stop id');
-    return sendGuideResult(res, await journeyRepository.markStop(req.params.id, req.params.stopId, 'visited'));
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    return sendGuideResult(res, await journeyRepository.markStop(req.params.id, req.params.stopId, 'visited', identity));
   });
 
   router.post('/:id/stops/:stopId/skip', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
     if (!validObjectId(req.params.stopId)) return error(res, 400, 'INVALID_JOURNEY_STOP_ID', 'Invalid journey stop id');
-    return sendGuideResult(res, await journeyRepository.markStop(req.params.id, req.params.stopId, 'skipped'));
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    return sendGuideResult(res, await journeyRepository.markStop(req.params.id, req.params.stopId, 'skipped', identity));
   });
 
   router.post('/:id/complete', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
-    return sendGuideResult(res, await journeyRepository.completeJourney(req.params.id));
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    return sendGuideResult(res, await journeyRepository.completeJourney(req.params.id, identity));
   });
 
   router.get('/:id', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
-    const result = await journeyRepository.findById(req.params.id);
+    const identity = requestIdentity(req, authEnabled);
+    if (authEnabled && !identity) return identityError(res);
+    const result = await journeyRepository.findById(req.params.id, identity);
     if (!result) return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
     res.status(200).json(result);
   });

@@ -30,7 +30,7 @@ export const demoPlaces = Object.freeze([
     category: 'market', interests: ['walking', 'culture', 'food'], visitMinutes: 20,
     wheelchairFriendly: false, stepFree: false, accessibilityNotes: 'Demo accessibility note: market lanes may include narrow or uneven sections.',
     localImpact: true, localImpactCategory: 'market',
-    localTip: { ar: 'Ù…Ø­Ø·Ø© ØªØ¬Ø±ÙŠØ¨ÙŠØ© ØªÙ…Ø«Ù„ Ø¯Ø¹Ù… Ø§Ù„Ø£Ø³ÙˆØ§Ù‚ Ø§Ù„Ù…Ø­Ù„ÙŠØ©.', en: 'Demo local tip: notice how market visits can support local vendors.' },
+    localTip: { ar: '\u0645\u062d\u0637\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629 \u062a\u0645\u062b\u0644 \u062f\u0639\u0645 \u0627\u0644\u0623\u0633\u0648\u0627\u0642 \u0627\u0644\u0645\u062d\u0644\u064a\u0629.', en: 'Demo local tip: notice how market visits can support local vendors.' },
   },
   {
     slug: 'demo-heritage-courtyard',
@@ -40,7 +40,7 @@ export const demoPlaces = Object.freeze([
     category: 'museum', interests: ['history', 'culture'], visitMinutes: 25,
     wheelchairFriendly: true, stepFree: true, accessibilityNotes: 'Demo accessibility note: courtyard route is represented as step-free.',
     localImpact: true, localImpactCategory: 'heritage',
-    localTip: { ar: 'Ù…Ø­Ø·Ø© ØªØ±Ø§Ø«ÙŠØ© ØªØ¬Ø±ÙŠØ¨ÙŠØ© ØªØ±Ø¨Ø· Ø§Ù„Ø²ÙŠØ§Ø±Ø© Ø¨Ø§Ù„Ø°Ø§ÙƒØ±Ø© Ø§Ù„Ù…Ø­Ù„ÙŠØ©.', en: 'Demo local tip: heritage stops help keep local memory visible.' },
+    localTip: { ar: '\u0645\u062d\u0637\u0629 \u062a\u0631\u0627\u062b\u064a\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629 \u062a\u0631\u0628\u0637 \u0627\u0644\u0632\u064a\u0627\u0631\u0629 \u0628\u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629.', en: 'Demo local tip: heritage stops help keep local memory visible.' },
   },
   {
     slug: 'demo-reflection-stop',
@@ -50,7 +50,7 @@ export const demoPlaces = Object.freeze([
     category: 'religious', interests: ['spirituality', 'architecture'], visitMinutes: 20,
     wheelchairFriendly: null, stepFree: null, accessibilityNotes: null,
     localImpact: true, localImpactCategory: 'culture',
-    localTip: { ar: 'Ø§Ø­ØªØ±Ù… Ù‡Ø¯ÙˆØ¡ Ø§Ù„Ù…ÙƒØ§Ù† ÙˆØ¥ÙŠÙ‚Ø§Ø¹ Ø§Ù„Ù…Ø¬ØªÙ…Ø¹ Ø§Ù„Ù…Ø­Ù„ÙŠ.', en: 'Demo local tip: respect the quiet rhythm of local community spaces.' },
+    localTip: { ar: '\u0627\u062d\u062a\u0631\u0645 \u0647\u062f\u0648\u0621 \u0627\u0644\u0645\u0643\u0627\u0646 \u0648\u0625\u064a\u0642\u0627\u0639 \u0627\u0644\u0645\u062c\u062a\u0645\u0639 \u0627\u0644\u0645\u062d\u0644\u064a.', en: 'Demo local tip: respect the quiet rhythm of local community spaces.' },
   },
   {
     slug: 'demo-viewpoint',

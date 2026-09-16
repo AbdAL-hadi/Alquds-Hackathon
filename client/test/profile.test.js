@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { getProfile, updateProfile } from '../src/profileApi.js';
+
+const profile = await readFile(new URL('../src/ProfileScreen.jsx', import.meta.url), 'utf8');
+const passport = await readFile(new URL('../src/PassportScreen.jsx', import.meta.url), 'utf8');
+const main = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
+const nav = await readFile(new URL('../src/BottomNav.jsx', import.meta.url), 'utf8');
+
+test('Profile API uses the authenticated cookie endpoint without a userId query', async t => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (path, options = {}) => {
+    calls.push({ path, options });
+    return new Response(JSON.stringify({ data: { user: { id: 'user-1' } } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  await getProfile();
+  await updateProfile({ displayName: 'Updated' });
+  assert.deepEqual(calls.map(call => call.path), ['/api/profile', '/api/profile']);
+  assert.equal(calls[0].options.credentials, 'include');
+  assert.equal(calls[1].options.method, 'PATCH');
+  assert.equal(JSON.parse(calls[1].options.body).displayName, 'Updated');
+  assert.equal('userId' in JSON.parse(calls[1].options.body), false);
+});
+
+test('Profile navigation and rendering cover guest access, real Passport data, journeys, posts, and states', () => {
+  assert.match(nav, /\['profile', 'Profile', ProfileIcon\]/);
+  assert.match(main, /<ProfileScreen/);
+  assert.match(main, /<BottomNav active="profile"/);
+  assert.doesNotMatch(main, /passport-tab/);
+  assert.match(profile, /AccountAccessScreen/);
+  assert.match(profile, /setAuthMode\('login'\)/);
+  assert.match(profile, /setAuthMode\('register'\)/);
+  assert.doesNotMatch(profile, /<PassportScreen embedded/);
+  assert.match(profile, /passport\.localImpact/);
+  assert.match(profile, /journeys\.slice\(0, 6\)\.map/);
+  assert.match(profile, /feedPosts/);
+  assert.match(profile, /deleteFeedPost\(postId\)/);
+  assert.match(profile, /role="status"/);
+  assert.match(profile, /role="alert"/);
+  assert.match(profile, /profile-empty-state/);
+  assert.match(passport, /const AR_PASSPORT =/);
+  assert.doesNotMatch(profile, />\s*\\u[0-9a-fA-F]{4}/);
+  assert.doesNotMatch(passport, />\s*\\u[0-9a-fA-F]{4}/);
+});

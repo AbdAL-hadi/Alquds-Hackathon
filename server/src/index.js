@@ -2,10 +2,13 @@ import { readConfig } from './config.js';
 import { createDatabase } from './db.js';
 import { createApp } from './app.js';
 import { createAdminRepository } from './repositories/adminRepository.js';
+import { createAuthRepository } from './repositories/authRepository.js';
 import { createJourneyRepository } from './repositories/journeyRepository.js';
 import { createPassportRepository } from './repositories/passportRepository.js';
 import { createPlaceRepository } from './repositories/placeRepository.js';
 import { createOrsService } from './services/orsService.js';
+import { createCloudinaryStorage } from './services/mediaStorage.js';
+import { createFeedRepository } from './repositories/feedRepository.js';
 
 let config;
 try { config = readConfig(); } catch (error) {
@@ -15,30 +18,53 @@ try { config = readConfig(); } catch (error) {
 const database = createDatabase(config);
 const app = createApp({
   isDatabaseReady: () => database.isReady(),
+  authRepository: createAuthRepository(database.models),
+  secureCookies: config.secureCookies,
   placeRepository: createPlaceRepository(database.models),
   journeyRepository: createJourneyRepository(database.models),
   passportRepository: createPassportRepository(database.models),
+  feedRepository: createFeedRepository(database.models),
+  mediaStorage: createCloudinaryStorage(config),
   adminRepository: createAdminRepository(database.models),
   routeService: createOrsService(config),
   adminApiToken: config.adminApiToken,
 });
-const server = app.listen(config.port, config.host, () => {
-  console.info(`QudsPath API: http://${config.host}:${config.port}`);
-});
-void database.start();
 let closing = false;
+let serverStarted = false;
+const server = app.listen(config.port, config.host);
+
 function shutdown(exitCode = 0) {
   if (closing) return;
   closing = true;
-  const deadline = setTimeout(() => process.exit(1), 5000);
+  const deadline = setTimeout(() => process.exit(exitCode), 5000);
   deadline.unref();
-  server.close(async () => {
-    try { await database.stop(); } finally { process.exit(exitCode); }
-  });
-  server.closeIdleConnections();
+
+  const finish = async () => {
+    try { await database.stop(); } catch { /* cleanup must not mask the startup error */ }
+    clearTimeout(deadline);
+    process.exit(exitCode);
+  };
+
+  if (!serverStarted && !server.listening) {
+    void finish();
+    return;
+  }
+  server.close(() => { void finish(); });
+  server.closeIdleConnections?.();
 }
-server.on('error', () => {
-  console.error('API could not listen. Check HOST and PORT; the port may be in use.');
+
+server.once('listening', () => {
+  serverStarted = true;
+  console.info(`QudsPath API: http://${config.host}:${config.port}`);
+  void database.start();
+});
+
+server.once('error', error => {
+  if (error?.code === 'EADDRINUSE') {
+    console.error(`API could not start: ${config.host}:${config.port} is already in use. Stop the process using this port, then retry.`);
+  } else {
+    console.error(`API could not start on ${config.host}:${config.port}.`);
+  }
   shutdown(1);
 });
 process.on('SIGINT', () => shutdown());

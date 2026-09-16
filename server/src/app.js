@@ -1,14 +1,19 @@
 import express from 'express';
 import { createAdminRouter } from './routes/admin.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createFeedRouter } from './routes/feed.js';
 import { createJourneysRouter } from './routes/journeys.js';
 import { createPassportRouter } from './routes/passport.js';
 import { createPlacesRouter } from './routes/places.js';
+import { createProfileRouter } from './routes/profile.js';
 import { createRoutesRouter } from './routes/routes.js';
+import { createOptionalAuthMiddleware } from './middleware/auth.js';
 
-export function createApp({ isDatabaseReady, placeRepository = {}, journeyRepository = {}, passportRepository = {}, adminRepository = {}, routeService = {}, adminApiToken = '' }) {
+export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, adminApiToken = '' }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
+  app.use(createOptionalAuthMiddleware(authRepository));
 
   app.get('/api/health', async (_req, res) => {
     let ready = false;
@@ -19,10 +24,13 @@ export function createApp({ isDatabaseReady, placeRepository = {}, journeyReposi
       database: ready ? 'up' : 'down',
     });
   });
+  app.use('/api/auth', createAuthRouter({ isDatabaseReady, authRepository, secureCookies }));
+  app.use('/api/profile', createProfileRouter({ isDatabaseReady, authRepository, passportRepository, journeyRepository, feedRepository }));
+  app.use('/api/feed', createFeedRouter({ isDatabaseReady, feedRepository, mediaStorage, adminApiToken }));
   app.use('/api/places', createPlacesRouter({ isDatabaseReady, placeRepository }));
   app.use('/api/routes', createRoutesRouter({ routeService }));
-  app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService }));
-  app.use('/api/passport', createPassportRouter({ isDatabaseReady, passportRepository }));
+  app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled: Boolean(authRepository) }));
+  app.use('/api/passport', createPassportRouter({ isDatabaseReady, passportRepository, authEnabled: Boolean(authRepository) }));
   app.use('/api/admin', createAdminRouter({ isDatabaseReady, adminRepository, adminApiToken }));
 
   app.use((_req, res) => {

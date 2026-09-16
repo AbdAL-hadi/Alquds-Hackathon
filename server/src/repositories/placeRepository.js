@@ -1,6 +1,6 @@
 import { DEMO_DATASET_VERSION } from '../models/constants.js';
 
-const placeFields = '_id slug name description location category interests visitMinutes costMinor currency openingHours timezone isLocal wheelchairFriendly stepFree accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
+const placeFields = '_id slug name description detailedDescription location category interests visitMinutes costMinor currency openingHours timezone isLocal wheelchairFriendly stepFree accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
 const contentFields = '_id placeId language shortText detailedText facts contentType revision reviewedAt dataMode';
 const sourceFields = '_id key title publisher url reference accessedAt license permission dataMode';
 
@@ -14,6 +14,7 @@ export function presentPlace(place) {
     slug: place.slug,
     name: place.name,
     description: place.description,
+    detailedDescription: place.detailedDescription || null,
     location: place.location,
     category: place.category,
     interests: place.interests,
@@ -30,6 +31,7 @@ export function presentPlace(place) {
     localImpactCategory: place.localImpactCategory,
     localTip: place.localTip,
     dataMode: place.dataMode,
+    datasetVersion: place.datasetVersion,
   };
 }
 
