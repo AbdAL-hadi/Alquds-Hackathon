@@ -33,8 +33,35 @@ test('JourneyScreen renders real journey summaries and blocks archived continuat
   assert.match(source, /summary\.completedStopsCount/);
   assert.match(source, /summary\.nextStopName/);
   assert.match(source, /onSelectJourney\?\.?\(item\.id/);
-  assert.match(source, /summary\.status === 'archived'/);
+  assert.match(source, /visibleJourneys = journeys\.filter\(item => item\.status !== 'archived'\)/);
   assert.match(source, /window\.confirm\('Cancel this journey\?/);
+});
+
+test('JourneyScreen has separate loading, empty, error, and ready states', () => {
+  assert.match(source, /const isLoading = loading/);
+  assert.match(source, /const isError = Boolean\(error\)/);
+  assert.match(source, /const isEmpty = !isLoading && !isError && !hasJourneys/);
+  assert.match(source, /if \(isLoading\)/);
+  assert.match(source, /if \(isError\)/);
+  assert.match(source, /if \(isEmpty\)/);
+});
+
+test('Journey empty state has one builder action and no journey-specific UI', () => {
+  assert.match(source, /لا توجد رحلات حالياً/);
+  assert.match(source, /No journeys yet/);
+  assert.match(source, /خطط رحلتك الأولى واكتشف القدس بطريقتك/);
+  assert.match(source, /Plan Your First Journey/);
+  assert.match(source, /journey-state-card--empty[\s\S]*onClick=\{onPlanNew\}/);
+  assert.match(source, /return \(?\s*<JourneyReadyState/);
+  assert.doesNotMatch(source, /0 \/ 0/);
+});
+
+test('Journey ready state owns journey progress, route sections, and continue action', () => {
+  assert.match(source, /function JourneyReadyState/);
+  assert.match(source, /journey-progress-bar/);
+  assert.match(source, /journey-route-head/);
+  assert.match(source, /journey-timeline/);
+  assert.match(source, /canContinue && \(/);
 });
 
 test('main keeps journey list state, loads selected details by id, and archives cancelled journeys', () => {
@@ -43,6 +70,7 @@ test('main keeps journey list state, loads selected details by id, and archives 
   assert.match(mainSource, /await getJourney\(journeyId, journeyIdentity\(\)\)/);
   assert.match(mainSource, /await startJourney\(journey\.id, journeyIdentity\(\)\)/);
   assert.match(mainSource, /await archiveJourney\(journeyId, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /onRetry=\{\(\) => void loadJourneySummaries\(\)\}/);
   assert.match(mainSource, /sessionId: currentUser \? undefined : GUEST_SESSION_ID/);
   assert.doesNotMatch(mainSource, /userId: currentUser\?\.id/);
 });

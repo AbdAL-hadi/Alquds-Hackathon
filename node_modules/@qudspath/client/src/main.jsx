@@ -451,6 +451,7 @@ function App() {
             onContinue={continueJourney}
             onCancelJourney={cancelJourney}
             onPlanNew={() => setView('builder-1')}
+            onRetry={() => void loadJourneySummaries()}
             onNavigateToPlace={(place) => {
           setNavigationTargetId(place.placeId);
           setAutoNavigate(true);
