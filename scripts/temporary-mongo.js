@@ -1,11 +1,11 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { mkdtemp, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { resolve, sep } from 'node:path';
 
 // This starts a real, disposable mongod; it is not an in-process database mock.
-const tempRoot = join(process.cwd(), '.mongo-temp');
+const tempRoot = resolve('.mongo-temp');
 await mkdir(tempRoot, { recursive: true });
-const dbPath = await mkdtemp(join(tempRoot, 'mongo-mem-'));
+const dbPath = await mkdtemp(`${tempRoot}${sep}mongo-mem-`);
 
 const mongo = await MongoMemoryServer.create({
   instance: { port: 27017, portGeneration: false, dbName: 'qudspath', dbPath },

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../src/JourneyScreen.jsx', import.meta.url), 'utf8');
+const mainSource = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
+const activeJourneySource = await readFile(new URL('../src/ActiveJourney.jsx', import.meta.url), 'utf8');
+const stopExperienceSource = await readFile(new URL('../src/StopExperience.jsx', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 test('JourneyScreen uses the reusable Leaflet RouteMap with journey data', () => {
   assert.match(source, /import RouteMap from ['"]\.\/components\/RouteMap\.jsx['"]/);
@@ -20,4 +24,63 @@ test('JourneyScreen uses the reusable Leaflet RouteMap with journey data', () =>
 test('JourneyScreen no longer contains the old fake SVG map or hard-coded stop list', () => {
   assert.doesNotMatch(source, /StaticRouteMap|const\s+STOPS\s*=|<polyline|fake streets/);
   assert.doesNotMatch(source, /<svg\s+width=['"]100%['"]\s+height=['"]190/);
+  assert.doesNotMatch(source, /Old City Circuit|3\/5/);
+});
+
+test('JourneyScreen renders real journey summaries and blocks archived continuation', () => {
+  assert.match(source, /journeys = \[\]/);
+  assert.match(source, /visibleJourneys = journeys\.filter\(item => item\.status !== 'archived'\)/);
+  assert.match(source, /summary\.completedStopsCount/);
+  assert.match(source, /summary\.nextStopName/);
+  assert.match(source, /onSelectJourney\?\.?\(item\.id/);
+  assert.match(source, /summary\.status === 'archived'/);
+  assert.match(source, /window\.confirm\('Cancel this journey\?/);
+});
+
+test('main keeps journey list state, loads selected details by id, and archives cancelled journeys', () => {
+  assert.match(mainSource, /const \[journeySummaries, setJourneySummaries\]/);
+  assert.match(mainSource, /await listJourneys\(journeyIdentity\(user\)\)/);
+  assert.match(mainSource, /await getJourney\(journeyId, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /await startJourney\(journey\.id, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /await archiveJourney\(journeyId, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /sessionId: currentUser \? undefined : GUEST_SESSION_ID/);
+  assert.doesNotMatch(mainSource, /userId: currentUser\?\.id/);
+});
+
+test('BottomNav is shared, fixed, and leaves room for journey content', () => {
+  assert.match(mainSource, /const renderShell = \(content\) => \(/);
+  assert.match(mainSource, /<BottomNav active=\{navActive\} onChange=\{goTab\} \/>/);
+  assert.match(mainSource, /view\.startsWith\('builder'\)/);
+  assert.match(styles, /\.bottom-nav\s*\{[\s\S]*position: absolute;[\s\S]*bottom: 0;/);
+  assert.match(styles, /\.screen-scroll\s*\{[\s\S]*padding-bottom: calc\(var\(--bottom-nav-height\)/);
+  assert.match(styles, /\.journey-tab-actions\s*\{[\s\S]*bottom: var\(--bottom-nav-height\)/);
+});
+
+test('ActiveJourney back returns to the main Journey page and keeps selected journey state', () => {
+  assert.match(mainSource, /onBack=\{\(\) => setView\('journey'\)\}/);
+  assert.doesNotMatch(mainSource, /onBack=\{\(\) => setView\('overview'\)\}/);
+});
+
+test('Journey progress actions use backend endpoints and reload saved journey state', () => {
+  assert.match(mainSource, /await markStopVisited\(currentJourney\.id, stopId, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /await skipStop\(currentJourney\.id, stopId, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /const response = await getJourney\(journeyId, journeyIdentity\(\)\)/);
+  assert.match(mainSource, /if \(isJourneyProcessed\(updated\)\)[\s\S]*await completeCurrentJourney\(updated\)/);
+  assert.match(mainSource, /else[\s\S]*setView\('stop'\)/);
+  assert.match(stopExperienceSource, /Continue to next stop/);
+  assert.doesNotMatch(stopExperienceSource, /Journey complete/);
+});
+
+test('ActiveJourney automatic arrival requires stable accurate GPS and cannot submit a stop twice', () => {
+  assert.match(activeJourneySource, /ARRIVAL_MAX_ACCURACY_METERS = 60/);
+  assert.match(activeJourneySource, /ARRIVAL_STABLE_READINGS = 2/);
+  assert.match(activeJourneySource, /submittedArrivalRef\.current\.has\(stopId\)/);
+  assert.match(activeJourneySource, /stableArrivalRef\.current = \{ stopId, count \}/);
+  assert.match(activeJourneySource, /void confirmArrival\('auto'\)/);
+});
+
+test('ActiveJourney clears stale route data when the destination stop changes', () => {
+  assert.match(activeJourneySource, /setNextRoute\(null\)/);
+  assert.match(activeJourneySource, /lastRouteRef\.current = \{ position: null, time: 0, stopId: nextStop\?\.placeId \|\| null \}/);
+  assert.match(activeJourneySource, /\[journey\?\.id, nextStop\?\.placeId\]/);
 });

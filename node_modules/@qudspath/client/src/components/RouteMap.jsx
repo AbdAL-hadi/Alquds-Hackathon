@@ -89,7 +89,7 @@ export default function RouteMap({ geometry, fallbackGeometry, routeSource, stop
           <Marker
             key={stop.placeId == null ? stop.slug || index : String(stop.placeId)}
             position={stop.position}
-            icon={markerIcon(stop.state, index)}
+            icon={markerIcon(stop.state, (stop.stopNumber || index + 1) - 1)}
           >
             <Popup>
               <div className="marker-popup" dir="rtl">
@@ -112,8 +112,9 @@ export default function RouteMap({ geometry, fallbackGeometry, routeSource, stop
       </MapContainer>
       {showLegend && (
         <div className="route-map-legend" aria-label="Route legend">
-          <span><i className="route-map-legend__dot route-map-legend__dot--done" />Done</span>
+          <span><i className="route-map-legend__dot route-map-legend__dot--visited" />Visited</span>
           <span><i className="route-map-legend__dot route-map-legend__dot--current" />Here</span>
+          <span><i className="route-map-legend__dot route-map-legend__dot--skipped" />Skipped</span>
           <span><i className="route-map-legend__dot route-map-legend__dot--upcoming" />Ahead</span>
         </div>
       )}

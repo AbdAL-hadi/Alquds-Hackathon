@@ -1,40 +1,48 @@
 import { useState } from 'react';
+import { localizedValue } from './services/text.js';
 
-const STORY_FULL = `Souq Al-Qattanin — the Cotton Merchants' Market — was built in 1336 under the Mamluk sultan Al-Nasir Muhammad.
+const STORY_FULL = `This stop is part of your saved QudsPath journey.
 
-At roughly 95 metres, it is one of the best-preserved covered markets in the Old City. The stonework overhead shifts from plain barrel vaulting to ornate cross-vaulting as you move east.
+Pause here, look around, and take in the details that made this place part of your route.
 
-Today the stalls carry spices, textiles and household goods, but the old stone and morning light still make it worth slowing down for.`;
+When you are ready, continue navigation to the next stop.`;
 
-const SOURCES = ['UNESCO World Heritage', 'Islamic Arts Encyclopedia', 'Palestinian Heritage Foundation'];
+const SOURCES = ['QudsPath place data', 'Journey preferences', 'Local route context'];
 
-export default function StopExperience({ onBack, onComplete, onSkip }) {
+export default function StopExperience({ stop, journey, onBack, onComplete, onSkip }) {
   const [expanded, setExpanded] = useState(false);
   const [listening, setListening] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [done, setDone] = useState(false);
-
+  const stops = journey?.orderedStops || [];
+  const foundIndex = stops.findIndex(item => String(item.placeId) === String(stop?.placeId));
+  const stopIndex = foundIndex >= 0 ? foundIndex : 0;
+  const currentStop = stop || stops[stopIndex] || null;
+  const stopName = localizedValue(currentStop?.name, 'en') || currentStop?.slug || 'Journey stop';
+  const stopSub = localizedValue(currentStop?.name, 'ar') || currentStop?.category || 'Journey stop';
+  const stopNumber = stopIndex + 1;
+  const totalStops = stops.length || 1;
   const story = expanded ? STORY_FULL : STORY_FULL.split('\n\n')[0];
 
   return (
     <section className="stop-screen" aria-labelledby="stop-title">
       <div className="stop-hero">
-        <img src="https://images.unsplash.com/photo-1682100165815-45c96ce3b79d?w=800&h=600&fit=crop&crop=center&auto=format" alt="Stone arches in Souq Al-Qattanin" />
+        <img src="https://images.unsplash.com/photo-1682100165815-45c96ce3b79d?w=800&h=600&fit=crop&crop=center&auto=format" alt="" />
         <button type="button" className="stop-back pressable" onClick={onBack}>
           <BackIcon />
-          Stop 2
+          Stop {stopNumber}
         </button>
-        <span className="stop-badge">02 of 05</span>
+        <span className="stop-badge">{String(stopNumber).padStart(2, '0')} of {String(totalStops).padStart(2, '0')}</span>
         <div className="stop-title">
-          <h1 id="stop-title">Souq Al-Qattanin</h1>
-          <p>Cotton Merchants' Market · Muslim Quarter</p>
+          <h1 id="stop-title">{stopName}</h1>
+          <p>{stopSub}</p>
         </div>
       </div>
 
       <div className="stop-body">
         <SectionLabel>Why you're here</SectionLabel>
         <p className="stop-copy">
-          Selected because you chose <Tag>Palestinian culture</Tag>, <Tag>markets</Tag> and <Tag>architecture</Tag>.
+          Selected because it matches your saved journey preferences and route order.
         </p>
 
         <button type="button" className="audio-card pressable" onClick={() => setListening(!listening)}>
@@ -57,8 +65,8 @@ export default function StopExperience({ onBack, onComplete, onSkip }) {
         <SectionLabel>Look around</SectionLabel>
         <article className="notice-card">
           <p>Something to notice</p>
-          <h2>Can you spot the decorated stonework above the entrance?</h2>
-          <span>The carved geometric border is Mamluk — every pattern here is deliberate.</span>
+          <h2>What detail here connects with the theme of your journey?</h2>
+          <span>Use this moment before moving to the next stop.</span>
         </article>
 
         <SectionLabel>Sources</SectionLabel>
@@ -66,7 +74,7 @@ export default function StopExperience({ onBack, onComplete, onSkip }) {
           {SOURCES.map((source, index) => (
             <p key={source}>
               <CheckIcon muted={index === 2} />
-              <span>{source}<small>{index === 2 ? 'Community record' : 'Verified historical source'}</small></span>
+              <span>{source}<small>{index === 2 ? 'Contextual note' : 'Route source'}</small></span>
             </p>
           ))}
         </div>
@@ -77,10 +85,10 @@ export default function StopExperience({ onBack, onComplete, onSkip }) {
         </button>
         {accessOpen && (
           <div className="access-list">
-            <p><strong>Surface</strong><span>Cobblestone and packed earth</span></p>
-            <p><strong>Seating</strong><span>Wall ledges available inside</span></p>
-            <p><strong>Stairs</strong><span>None on main route</span></p>
-            <p><strong>Wheelchair</strong><span>Partially accessible — narrow sections</span></p>
+            <p><strong>Surface</strong><span>Check conditions when you arrive</span></p>
+            <p><strong>Seating</strong><span>Look for nearby rest points</span></p>
+            <p><strong>Route</strong><span>Follow the current walking directions</span></p>
+            <p><strong>Wheelchair</strong><span>Accessibility may vary by entrance</span></p>
           </div>
         )}
       </div>
@@ -95,9 +103,9 @@ export default function StopExperience({ onBack, onComplete, onSkip }) {
           }}
         >
           <CheckIcon />
-          {done ? 'Marked complete' : 'Mark stop complete'}
+          {done ? 'Ready for next stop' : 'Continue to next stop'}
         </button>
-        <button type="button" className="sheet-cancel pressable" onClick={onSkip}>Skip this stop</button>
+        <button type="button" className="sheet-cancel pressable" onClick={onSkip}>Back to navigation</button>
       </footer>
     </section>
   );
@@ -105,10 +113,6 @@ export default function StopExperience({ onBack, onComplete, onSkip }) {
 
 function SectionLabel({ children }) {
   return <p className="stop-label">{children}</p>;
-}
-
-function Tag({ children }) {
-  return <span className="inline-tag">{children}</span>;
 }
 
 function BackIcon() {

@@ -25,8 +25,9 @@ const places = [
   { name: 'Dome of the Rock', district: 'Al-Haram Al-Sharif', duration: '12 min', img: DOME_IMG, access: 'Unverified', status: 'unknown' },
 ];
 
-export default function HomeScreen({ onNavigate, onStartBuilder }) {
+export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder }) {
   const [activeTheme, setActiveTheme] = useState(null);
+  const activeProgress = journeyProgress(currentJourney);
 
   return (
     <section className="home-screen">
@@ -64,11 +65,11 @@ export default function HomeScreen({ onNavigate, onStartBuilder }) {
         </div>
       </header>
 
-      <button type="button" className="active-journey pressable" onClick={() => onNavigate('journey')} aria-label="Continue active journey: Old City Circuit, stop 3 of 5">
-        <span className="progress-ring"><span>3/5</span></span>
+      <button type="button" className="active-journey pressable" onClick={() => onNavigate('journey')} aria-label={`Continue active journey: ${activeProgress.title}`}>
+        <span className="progress-ring"><span>{activeProgress.completed}/{activeProgress.total}</span></span>
         <span className="active-journey__copy">
-          <strong>Old City Circuit</strong>
-          <small>Souq Al-Qattanin · next stop</small>
+          <strong>{activeProgress.title}</strong>
+          <small>{activeProgress.nextStop || 'Plan your next Jerusalem stop'} · next stop</small>
         </span>
         <span className="active-journey__link">Continue <span aria-hidden="true">›</span></span>
       </button>
@@ -114,6 +115,21 @@ export default function HomeScreen({ onNavigate, onStartBuilder }) {
       </footer>
     </section>
   );
+}
+
+function journeyProgress(journey) {
+  const stops = journey?.orderedStops || [];
+  const visited = new Set((journey?.progress?.visitedStops || []).map(String));
+  const skipped = new Set((journey?.progress?.skippedStops || []).map(String));
+  const completed = new Set([...visited, ...skipped]).size;
+  const next = stops.find(stop => !visited.has(String(stop.placeId)) && !skipped.has(String(stop.placeId)));
+  const first = stops[0];
+  return {
+    title: first?.name?.en ? `${first.name.en} journey` : 'Your Journey',
+    completed,
+    total: stops.length || 0,
+    nextStop: next?.name?.en || next?.name?.ar || next?.slug || '',
+  };
 }
 
 function SectionHeader({ title, action, onClick }) {

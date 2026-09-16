@@ -183,6 +183,82 @@ test('guided journey mode starts, progresses through stops, and blocks archived 
   });
 });
 
+test('multiple journeys for one guest keep independent progress and archived journeys cannot continue', async () => {
+  const sessionId = 'multi-journey-session';
+  const base = {
+    selectedDate: '2026-09-12',
+    startLocation: 'Damascus Gate',
+    availableHours: 3,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    sessionId,
+  };
+  const religious = await request(app).post('/api/journeys').send({ ...base, interests: ['culture', 'walking'] }).expect(201);
+  const heritage = await request(app).post('/api/journeys').send({ ...base, interests: ['history', 'walking'] }).expect(201);
+  assert.notEqual(religious.body.data.id, heritage.body.data.id);
+
+  const list = await request(app).get(`/api/journeys?sessionId=${sessionId}`).expect(200);
+  assert.equal(list.body.meta.count, 2);
+  assert(list.body.data.every(item => Number.isInteger(item.completedStopsCount)));
+  assert(list.body.data.every(item => 'nextStopName' in item));
+
+  const firstStop = religious.body.data.orderedStops[0].placeId;
+  await request(app).post(`/api/journeys/${religious.body.data.id}/start`).expect(200);
+  await request(app).post(`/api/journeys/${religious.body.data.id}/stops/${firstStop}/visit`).expect(200);
+
+  const religiousDetails = await request(app).get(`/api/journeys/${religious.body.data.id}?sessionId=${sessionId}`).expect(200);
+  const heritageDetails = await request(app).get(`/api/journeys/${heritage.body.data.id}?sessionId=${sessionId}`).expect(200);
+  assert.equal(religiousDetails.body.data.progress.visitedStops.length, 1);
+  assert.equal(heritageDetails.body.data.progress.visitedStops.length, 0);
+  assert.equal(heritageDetails.body.data.status, 'planned');
+
+  await request(app).patch(`/api/journeys/${religious.body.data.id}/status?sessionId=${sessionId}`).send({ status: 'archived' }).expect(200);
+  await request(app).post(`/api/journeys/${religious.body.data.id}/start`).send({ sessionId }).expect(409, {
+    error: { code: 'JOURNEY_ARCHIVED', message: 'Archived journey cannot be modified' },
+  });
+  const afterArchive = await request(app).get(`/api/journeys?sessionId=${sessionId}`).expect(200);
+  assert.equal(afterArchive.body.data.find(item => item.id === religious.body.data.id).status, 'archived');
+  assert.equal(afterArchive.body.data.find(item => item.id === heritage.body.data.id).status, 'planned');
+});
+
+test('multi-stop progress advances one stop at a time and separates skipped from visited stops', async () => {
+  const sessionId = 'step-progress-session';
+  const preferences = {
+    selectedDate: '2026-09-12',
+    startLocation: 'Damascus Gate',
+    availableHours: 4,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['walking', 'culture', 'history'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    sessionId,
+  };
+  const created = await request(app).post('/api/journeys').send(preferences).expect(201);
+  assert(created.body.data.orderedStops.length >= 4);
+  const [firstStop, secondStop] = created.body.data.orderedStops;
+  await request(app).post(`/api/journeys/${created.body.data.id}/start`).send({ sessionId }).expect(200);
+
+  const firstVisit = await request(app).post(`/api/journeys/${created.body.data.id}/stops/${firstStop.placeId}/visit`).send({ sessionId }).expect(200);
+  assert.equal(firstVisit.body.data.journey.status, 'active');
+  assert.equal(firstVisit.body.data.journey.progress.currentStopIndex, 1);
+  assert.equal(firstVisit.body.data.journey.progress.visitedStops.includes(firstStop.placeId), true);
+  assert.equal(firstVisit.body.data.journey.progress.skippedStops.includes(firstStop.placeId), false);
+  assert.equal(firstVisit.body.data.currentStop.placeId, secondStop.placeId);
+
+  const secondSkip = await request(app).post(`/api/journeys/${created.body.data.id}/stops/${secondStop.placeId}/skip`).send({ sessionId }).expect(200);
+  assert.equal(secondSkip.body.data.journey.status, 'active');
+  assert.equal(secondSkip.body.data.journey.progress.visitedStops.includes(secondStop.placeId), false);
+  assert.equal(secondSkip.body.data.journey.progress.skippedStops.includes(secondStop.placeId), true);
+  assert.equal(secondSkip.body.data.journey.progress.currentStopIndex, 2);
+
+  const details = await request(app).get(`/api/journeys/${created.body.data.id}?sessionId=${sessionId}`).expect(200);
+  assert.deepEqual(details.body.data.progress.visitedStops, [firstStop.placeId]);
+  assert.deepEqual(details.body.data.progress.skippedStops, [secondStop.placeId]);
+});
+
 test('passport tracks visited stops, completion stamps, challenges, and local impact', async () => {
   await request(app).get('/api/passport').expect(400, {
     error: { code: 'PASSPORT_IDENTIFIER_REQUIRED', message: 'Passport requires userId or sessionId' },

@@ -9,7 +9,8 @@ const main = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8')
 test('Feed tab is wired inside the centered app shell', () => {
   assert.match(nav, /\['feed', 'Feed', FeedIcon\]/);
   assert.match(main, /<FeedScreen/);
-  assert.match(main, /<BottomNav active="feed"/);
+  assert.match(main, /if \(view === 'feed'\) return 'feed'/);
+  assert.match(main, /<BottomNav active=\{navActive\} onChange=\{goTab\} \/>/);
   assert.match(feed, /getFeed\(nextPage, FEED_LIMIT/);
 });
 

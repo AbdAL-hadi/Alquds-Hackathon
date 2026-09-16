@@ -3,21 +3,37 @@ import RouteMap from './components/RouteMap.jsx';
 import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
 import { localizedValue } from './services/text.js';
 
-const AR_ACTIVE_JOURNEY = '\u0627\u0644\u0631\u062d\u0644\u0629 \u0627\u0644\u0646\u0634\u0637\u0629';
-const AR_OLD_CITY = '\u0627\u0644\u0628\u0644\u062f\u0629 \u0627\u0644\u0642\u062f\u064a\u0645\u0629';
-const AR_CIRCUIT = '\u0627\u0644\u0645\u0633\u0627\u0631';
-const AR_STOPS = '\u0645\u0648\u0627\u0642\u0641';
-const AR_PLANNED = '\u0645\u062e\u0637\u0637';
-const AR_ROUTE_STOPS = '\u0645\u0648\u0627\u0642\u0641 \u0627\u0644\u0645\u0633\u0627\u0631';
-const AR_ACCESSIBLE_ONLY = '\u0645\u064a\u0633\u0651\u0631\u0629 \u0641\u0642\u0637';
-const AR_LISTEN = '\u0627\u0633\u062a\u0645\u0627\u0639';
-const AR_EMPTY = '\u0644\u0627 \u062a\u0648\u062c\u062f \u0645\u0648\u0627\u0642\u0641 \u0645\u062a\u0627\u062d\u0629 \u0644\u0647\u0630\u0647 \u0627\u0644\u0631\u062d\u0644\u0629 \u062d\u062a\u0649 \u0627\u0644\u0622\u0646.';
-const AR_CONTINUE = '\u0645\u062a\u0627\u0628\u0639\u0629 \u0627\u0644\u0631\u062d\u0644\u0629';
-const AR_PLAN_NEW = '\u062a\u062e\u0637\u064a\u0637 \u0631\u062d\u0644\u0629 \u0623\u062e\u0631\u0649';
-const AR_JOURNEY_STOP = '\u0645\u0648\u0642\u0641 \u0641\u064a \u0627\u0644\u0631\u062d\u0644\u0629';
-const AR_ESTIMATED = '\u062a\u0642\u062f\u064a\u0631\u064a';
+const AR_ACTIVE_JOURNEY = 'الرحلة النشطة';
+const AR_STOPS = 'مواقف';
+const AR_PLANNED = 'مخطط';
+const AR_ROUTE_STOPS = 'مواقف المسار';
+const AR_ACCESSIBLE_ONLY = 'ميسّرة فقط';
+const AR_LISTEN = 'استماع';
+const AR_EMPTY = 'لا توجد مواقف متاحة لهذه الرحلة حتى الآن.';
+const AR_CONTINUE = 'متابعة الرحلة';
+const AR_START = 'بدء الرحلة';
+const AR_VIEW = 'عرض الرحلة';
+const AR_CANCEL = 'إلغاء الرحلة';
+const AR_CANCELING = 'جاري الإلغاء...';
+const AR_JOURNEYS = 'رحلاتك';
+const AR_NO_JOURNEYS = 'لا توجد رحلات نشطة حالياً.';
+const AR_PLAN_NEW = 'تخطيط رحلة أخرى';
+const AR_JOURNEY_STOP = 'موقف في الرحلة';
+const AR_ESTIMATED = 'تقديري';
 
-export default function JourneyScreen({ journey, onContinue, onPlanNew, onNavigateToPlace }) {
+export default function JourneyScreen({
+  journey,
+  journeys = [],
+  loading = false,
+  error = '',
+  cancelingJourneyId = null,
+  onSelectJourney,
+  onContinue,
+  onCancelJourney,
+  onPlanNew,
+  onNavigateToPlace,
+}) {
+  const visibleJourneys = journeys.filter(item => item.status !== 'archived');
   const stops = journey?.orderedStops || [];
   const progress = journey?.progress || { currentStopIndex: 0, visitedStops: [], skippedStops: [] };
   const [expanded, setExpanded] = useState(null);
@@ -31,6 +47,7 @@ export default function JourneyScreen({ journey, onContinue, onPlanNew, onNaviga
   const distance = journey?.distanceMeters
     ? (journey.distanceMeters / 1000).toFixed(1) + ' km'
     : AR_ESTIMATED;
+  const canContinue = Boolean(journey && journey.status !== 'archived');
 
   useEffect(() => {
     const currentStop = routeStops[progress.currentStopIndex];
@@ -42,28 +59,56 @@ export default function JourneyScreen({ journey, onContinue, onPlanNew, onNaviga
       <header className="journey-tab-header">
         <p className="stop-label">{AR_ACTIVE_JOURNEY}</p>
         <div>
-          <h1 id="journey-title">{AR_OLD_CITY}<br />{AR_CIRCUIT}</h1>
-          <button type="button" className="journey-menu pressable" aria-label="Journey options">...</button>
+          <h1 id="journey-title">{journeyTitle(journey)}</h1>
+          <button type="button" className="journey-menu pressable" aria-label="Plan new journey" onClick={onPlanNew}>+</button>
         </div>
         <p className="journey-progress-copy">
           <strong>{completed} / {routeStops.length} {AR_STOPS}</strong>
-          <span>{duration} {AR_PLANNED} {'\u00b7'} {distance}</span>
+          <span>{duration} {AR_PLANNED} {'·'} {distance}</span>
         </p>
         <div className="journey-progress-bar" role="progressbar" aria-valuenow={completed} aria-valuemin="0" aria-valuemax={routeStops.length}>
           <i style={{ width: (routeStops.length ? (completed / routeStops.length) * 100 : 0) + '%' }} />
         </div>
       </header>
 
-      <RouteMap
-        geometry={journey?.geometry}
-        fallbackGeometry={fallbackGeometry}
-        routeSource={journey?.routeSource}
-        stops={stops}
-        progress={progress}
-        showLegend
-        className="journey-real-map"
-        onExplorePlace={setSelectedPlace}
-      />
+      <section className="journey-collection" aria-labelledby="journey-list-title">
+        <div className="journey-route-head">
+          <p id="journey-list-title" className="stop-label">{AR_JOURNEYS}</p>
+          <button type="button" className="pressable" onClick={onPlanNew}>{AR_PLAN_NEW}</button>
+        </div>
+        {error && <p className="journey-error" role="alert">{error}</p>}
+        {loading && <p className="journey-empty-state">Loading journeys...</p>}
+        {!loading && visibleJourneys.length === 0 && <p className="journey-empty-state">{AR_NO_JOURNEYS}</p>}
+        <div className="journey-card-list">
+          {visibleJourneys.map(item => (
+            <JourneySummaryCard
+              key={item.id}
+              summary={item}
+              selected={item.id === journey?.id}
+              canceling={cancelingJourneyId === item.id}
+              onSelect={() => onSelectJourney?.(item.id)}
+              onContinue={async () => {
+                const selected = await onSelectJourney?.(item.id, 'journey');
+                if (selected) onContinue?.(selected);
+              }}
+              onCancel={() => onCancelJourney?.(item.id)}
+            />
+          ))}
+        </div>
+      </section>
+
+      {journey && (
+        <RouteMap
+          geometry={journey?.geometry}
+          fallbackGeometry={fallbackGeometry}
+          routeSource={journey?.routeSource}
+          stops={stops}
+          progress={progress}
+          showLegend
+          className="journey-real-map"
+          onExplorePlace={setSelectedPlace}
+        />
+      )}
 
       <div className="journey-route-head">
         <p className="stop-label">{AR_ROUTE_STOPS}</p>
@@ -71,7 +116,7 @@ export default function JourneyScreen({ journey, onContinue, onPlanNew, onNaviga
       </div>
 
       <div className="journey-timeline">
-        {routeStops.length ? routeStops.map(stop => (
+        {journey && routeStops.length ? routeStops.map(stop => (
           <article key={stop.placeId || stop.num} className={'journey-stop journey-stop--' + stop.state}>
             <span>{stop.state === 'done' ? <CheckIcon /> : String(stop.num).padStart(2, '0')}</span>
             <button type="button" className="pressable" aria-expanded={expanded === stop.placeId} onClick={() => setExpanded(expanded === stop.placeId ? null : stop.placeId)}>
@@ -84,7 +129,7 @@ export default function JourneyScreen({ journey, onContinue, onPlanNew, onNaviga
             {expanded === stop.placeId && (
               <div className="journey-stop-detail">
                 <p>{stop.detail}</p>
-                <button type="button" className="pressable">{AR_LISTEN} {'\u00b7'} 1:32</button>
+                <button type="button" className="pressable">{AR_LISTEN} {'·'} 1:32</button>
               </div>
             )}
           </article>
@@ -94,9 +139,21 @@ export default function JourneyScreen({ journey, onContinue, onPlanNew, onNaviga
       </div>
 
       <footer className="journey-tab-actions">
-        <button type="button" className="builder-continue builder-continue--final pressable" onClick={onContinue}>
-          {AR_CONTINUE}
+        <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => onContinue?.(journey)} disabled={!canContinue}>
+          {journey?.status === 'planned' ? AR_START : AR_CONTINUE}
         </button>
+        {journey && (
+          <button
+            type="button"
+            className="updated-secondary updated-secondary--danger pressable"
+            disabled={cancelingJourneyId === journey.id || journey.status === 'archived'}
+            onClick={() => {
+              if (window.confirm('Cancel this journey? It will be archived and will no longer be active.')) onCancelJourney?.(journey.id);
+            }}
+          >
+            {cancelingJourneyId === journey.id ? AR_CANCELING : AR_CANCEL}
+          </button>
+        )}
         <button type="button" className="updated-secondary pressable" onClick={onPlanNew}>
           {AR_PLAN_NEW}
         </button>
@@ -116,6 +173,41 @@ export default function JourneyScreen({ journey, onContinue, onPlanNew, onNaviga
   );
 }
 
+function JourneySummaryCard({ summary, selected, canceling, onSelect, onContinue, onCancel }) {
+  const completed = summary.completedStopsCount ?? ((summary.visitedStopsCount || 0) + (summary.skippedStopsCount || 0));
+  const total = summary.stopsCount || 0;
+  const nextStop = summary.nextStopName || (completed < total ? `${AR_JOURNEY_STOP} ${completed + 1}` : null);
+  const action = summary.status === 'planned' ? AR_START : summary.status === 'active' ? AR_CONTINUE : AR_VIEW;
+  return (
+    <article className={`journey-summary-card${selected ? ' journey-summary-card--selected' : ''}`}>
+      <button type="button" className="journey-summary-card__main pressable" onClick={onSelect} aria-current={selected ? 'true' : undefined}>
+        <span>
+          <strong>{summary.title || AR_JOURNEY_STOP}</strong>
+          <small>{summary.status} {'·'} {total} {AR_STOPS} {'·'} {completed}/{total}</small>
+          {nextStop && <em>{nextStop}</em>}
+        </span>
+        <i style={{ width: (total ? (completed / total) * 100 : 0) + '%' }} />
+      </button>
+      <div className="journey-summary-card__actions">
+        <button type="button" className="pressable" disabled={summary.status === 'archived'} onClick={onContinue}>{action}</button>
+        <button type="button" className="pressable" disabled={canceling} onClick={() => {
+          if (window.confirm('Cancel this journey? It will be archived and will no longer be active.')) onCancel();
+        }}>{canceling ? AR_CANCELING : AR_CANCEL}</button>
+      </div>
+    </article>
+  );
+}
+
+function journeyTitle(journey) {
+  if (!journey) return AR_JOURNEYS;
+  if (journey.title) return journey.title;
+  const firstStop = journey.orderedStops?.[0];
+  if (firstStop?.name?.en) return `${firstStop.name.en} journey`;
+  if (firstStop?.name?.ar) return firstStop.name.ar;
+  if (journey.interests?.length) return `${journey.interests.join(', ')} journey`;
+  return AR_ACTIVE_JOURNEY;
+}
+
 function normalizeJourneyStop(stop, index, progress) {
   const id = String(stop.placeId);
   const completedIds = new Set([...(progress.visitedStops || []), ...(progress.skippedStops || [])].map(String));
@@ -125,7 +217,7 @@ function normalizeJourneyStop(stop, index, progress) {
     name: localizedValue(stop.name, 'en') || stop.slug || AR_JOURNEY_STOP + ' ' + (index + 1),
     arabic: localizedValue(stop.name, 'ar') || stop.category || AR_JOURNEY_STOP,
     duration: String(stop.visitMinutesEstimate || 0) + ' min',
-    detail: localizedValue(stop.description, 'ar') || '\u064a\u062a\u0648\u0627\u0641\u0642 \u0647\u0630\u0627 \u0627\u0644\u0645\u0648\u0642\u0641 \u0645\u0639 \u062a\u0641\u0636\u064a\u0644\u0627\u062a \u0631\u062d\u0644\u062a\u0643.',
+    detail: localizedValue(stop.description, 'ar') || 'يتوافق هذا الموقف مع تفضيلات رحلتك.',
     state: completedIds.has(id) ? 'done' : index === (progress.currentStopIndex ?? 0) ? 'current' : 'next',
   };
 }

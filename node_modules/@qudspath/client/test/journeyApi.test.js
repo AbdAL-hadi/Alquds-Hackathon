@@ -57,3 +57,24 @@ test('journey API helpers call creation and management endpoints with JSON bodie
   assert.equal(calls[10].path, '/api/journeys/journey-1/stops/stop-2/skip?sessionId=local-demo-session');
   assert.equal(calls[11].path, '/api/journeys/journey-1/complete?sessionId=local-demo-session');
 });
+
+test('journey API helpers can rely on authenticated session without userId query strings', async t => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (path, options = {}) => {
+    calls.push({ path, options });
+    return new Response(JSON.stringify({ data: { id: 'journey-1', status: 'planned' }, meta: { count: 1 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  await listJourneys({ authenticated: true });
+  await getJourney('journey-1', { authenticated: true });
+  await archiveJourney('journey-1', { authenticated: true });
+
+  assert.equal(calls[0].path, '/api/journeys');
+  assert.equal(calls[1].path, '/api/journeys/journey-1');
+  assert.equal(calls[2].path, '/api/journeys/journey-1/status');
+});

@@ -162,6 +162,13 @@ function presentJourneySummary(journey) {
     ...(journey.progress?.visitedStops || []).map(id),
     ...(journey.progress?.skippedStops || []).map(id),
   ]).size;
+  const nextStop = (journey.orderedStops || []).find(stop => {
+    const placeId = id(stop.placeId);
+    return ![
+      ...(journey.progress?.visitedStops || []).map(id),
+      ...(journey.progress?.skippedStops || []).map(id),
+    ].includes(placeId);
+  });
   return {
     id: id(journey._id),
     title: journeyTitle(journey),
@@ -175,6 +182,7 @@ function presentJourneySummary(journey) {
     visitedStopsCount,
     skippedStopsCount,
     completedStopsCount,
+    nextStopName: nextStop?.name?.[journey.preferredLanguage] || nextStop?.name?.en || nextStop?.slug || null,
     progressPercentage: totalStops ? Math.round((completedStopsCount / totalStops) * 100) : 0,
     warningsCount: journey.warnings?.length || 0,
   };

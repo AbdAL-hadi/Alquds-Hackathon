@@ -32,7 +32,8 @@ test('Profile API uses the authenticated cookie endpoint without a userId query'
 test('Profile navigation and rendering cover guest access, real Passport data, journeys, posts, and states', () => {
   assert.match(nav, /\['profile', 'Profile', ProfileIcon\]/);
   assert.match(main, /<ProfileScreen/);
-  assert.match(main, /<BottomNav active="profile"/);
+  assert.match(main, /if \(view === 'profile' \|\| view === 'passport'\) return 'profile'/);
+  assert.match(main, /<BottomNav active=\{navActive\} onChange=\{goTab\} \/>/);
   assert.doesNotMatch(main, /passport-tab/);
   assert.match(profile, /AccountAccessScreen/);
   assert.match(profile, /setAuthMode\('login'\)/);

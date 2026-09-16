@@ -23,7 +23,7 @@ import JourneyScreen from './JourneyScreen.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
-import { getJourney, listJourneys, saveJourney } from './journeyApi.js';
+import { archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
 import { GUEST_SESSION_ID } from './session.js';
 import 'leaflet/dist/leaflet.css';
@@ -37,6 +37,13 @@ function App() {
   const [autoNavigate, setAutoNavigate] = useState(false);
   const [openFeedUpload, setOpenFeedUpload] = useState(false);
   const [builderError, setBuilderError] = useState('');
+  const [journeySummaries, setJourneySummaries] = useState([]);
+  const [journeysStatus, setJourneysStatus] = useState('idle');
+  const [journeysError, setJourneysError] = useState('');
+  const [cancelingJourneyId, setCancelingJourneyId] = useState(null);
+  const [journeyActionError, setJourneyActionError] = useState('');
+  const [processingStopId, setProcessingStopId] = useState(null);
+  const [lastReachedStop, setLastReachedStop] = useState(null);
   const [authStatus, setAuthStatus] = useState('loading');
   const [currentUser, setCurrentUser] = useState(null);
   const [passport, setPassport] = useState(null);
@@ -61,18 +68,41 @@ function App() {
     }
   };
 
-  const restoreUserData = async (user) => {
-    const identity = user ? { userId: user.id } : { sessionId: GUEST_SESSION_ID };
+  const journeyIdentity = (user = currentUser) => (user ? { authenticated: true } : { sessionId: GUEST_SESSION_ID });
+
+  const loadJourneySummaries = async (user = currentUser) => {
+    setJourneysStatus('loading');
+    setJourneysError('');
     try {
-      const journeysResponse = await listJourneys(identity);
+      const journeysResponse = await listJourneys(journeyIdentity(user));
       const summaries = journeysResponse.data || [];
-      const preferred = summaries.find(item => item.status === 'active') || summaries.find(item => item.status === 'planned') || summaries[0];
-      if (preferred?.id) {
-        const details = await getJourney(preferred.id, identity);
-        setCurrentJourney(details.data);
-      } else {
-        setCurrentJourney(null);
-      }
+      setJourneySummaries(summaries);
+      setJourneysStatus('ready');
+      return summaries;
+    } catch (error) {
+      setJourneysError(error.message || 'Could not load journeys.');
+      setJourneysStatus('error');
+      return [];
+    }
+  };
+
+  const choosePreferredJourney = async (summaries, user = currentUser) => {
+    const preferred = summaries.find(item => item.status === 'active')
+      || summaries.find(item => item.status === 'planned')
+      || summaries.find(item => item.status !== 'archived');
+    if (!preferred?.id) {
+      setCurrentJourney(null);
+      return null;
+    }
+    const details = await getJourney(preferred.id, journeyIdentity(user));
+    setCurrentJourney(details.data);
+    return details.data;
+  };
+
+  const restoreUserData = async (user) => {
+    try {
+      const summaries = await loadJourneySummaries(user);
+      await choosePreferredJourney(summaries, user);
     } catch {
       // The journey screen can still open and create a new journey if restoration fails.
     }
@@ -114,6 +144,7 @@ function App() {
       setCurrentUser(null);
       setPassport(null);
       setCurrentJourney(null);
+      setJourneySummaries([]);
       setProfile(null);
       setProfileStatus('idle');
       setView('profile');
@@ -136,7 +167,7 @@ function App() {
   };
   const openOwnedJourney = async journeyId => {
     try {
-      const response = await getJourney(journeyId, { userId: currentUser?.id });
+      const response = await getJourney(journeyId, journeyIdentity());
       setCurrentJourney(response.data);
       setView('journey');
     } catch {
@@ -166,15 +197,151 @@ function App() {
         interests: next.interests?.length ? next.interests : ['walking', 'culture'],
         accessibilityRequirements: [],
         pace: 'balanced',
-        userId: currentUser?.id || undefined,
         sessionId: currentUser ? undefined : GUEST_SESSION_ID,
       });
       setCurrentJourney(response.data);
+      await loadJourneySummaries();
       setView('overview');
     } catch (error) {
       setBuilderError(error.message || 'Could not create the journey. Check the API and MongoDB.');
     }
   };
+
+  const selectJourney = async (journeyId, nextView = 'journey') => {
+    setJourneysError('');
+    try {
+      const response = await getJourney(journeyId, journeyIdentity());
+      setCurrentJourney(response.data);
+      setView(nextView);
+      return response.data;
+    } catch (error) {
+      setJourneysError(error.message || 'Could not load the selected journey.');
+      return null;
+    }
+  };
+
+  const continueJourney = async (journey = currentJourney) => {
+    if (!journey?.id || journey.status === 'archived') return;
+    setJourneysError('');
+    try {
+      if (journey.status === 'planned') {
+        await startJourney(journey.id, journeyIdentity());
+        const response = await getJourney(journey.id, journeyIdentity());
+        setCurrentJourney(response.data);
+        await loadJourneySummaries();
+      }
+      setView('active-journey');
+    } catch (error) {
+      setJourneysError(error.message || 'Could not continue this journey.');
+    }
+  };
+
+  const cancelJourney = async (journeyId) => {
+    if (!journeyId || cancelingJourneyId) return;
+    setCancelingJourneyId(journeyId);
+    setJourneysError('');
+    try {
+      await archiveJourney(journeyId, journeyIdentity());
+      const summaries = await loadJourneySummaries();
+      const visible = summaries.filter(item => item.status !== 'archived');
+      if (currentJourney?.id === journeyId) {
+        await choosePreferredJourney(visible);
+      }
+    } catch (error) {
+      setJourneysError(error.message || 'Could not cancel this journey.');
+    } finally {
+      setCancelingJourneyId(null);
+    }
+  };
+
+  const reloadJourney = async (journeyId = currentJourney?.id) => {
+    if (!journeyId) return null;
+    const response = await getJourney(journeyId, journeyIdentity());
+    setCurrentJourney(response.data);
+    return response.data;
+  };
+
+  const processedStopsCount = (journey) => {
+    const progress = journey?.progress || {};
+    return new Set([...(progress.visitedStops || []), ...(progress.skippedStops || [])].map(String)).size;
+  };
+
+  const isJourneyProcessed = (journey) => Boolean(journey?.orderedStops?.length && processedStopsCount(journey) >= journey.orderedStops.length);
+
+  const completeCurrentJourney = async (journey) => {
+    await completeJourney(journey.id, journeyIdentity());
+    const completed = await reloadJourney(journey.id);
+    await loadJourneySummaries();
+    setCurrentJourney(completed);
+    setView('complete');
+  };
+
+  const handleArriveAtStop = async (stop) => {
+    if (!currentJourney?.id || !stop?.placeId || processingStopId) return null;
+    const stopId = String(stop.placeId);
+    setProcessingStopId(stopId);
+    setJourneyActionError('');
+    try {
+      await markStopVisited(currentJourney.id, stopId, journeyIdentity());
+      const updated = await reloadJourney(currentJourney.id);
+      await loadJourneySummaries();
+      if (isJourneyProcessed(updated)) {
+        await completeCurrentJourney(updated);
+      } else {
+        setLastReachedStop(stop);
+        setNavigationTargetId(null);
+        setAutoNavigate(true);
+        setView('stop');
+      }
+      return updated;
+    } catch (error) {
+      setJourneyActionError(error.message || 'Could not confirm arrival. Try again.');
+      return null;
+    } finally {
+      setProcessingStopId(null);
+    }
+  };
+
+  const handleSkipStop = async (stop) => {
+    if (!currentJourney?.id || !stop?.placeId || processingStopId) return null;
+    const stopId = String(stop.placeId);
+    setProcessingStopId(stopId);
+    setJourneyActionError('');
+    try {
+      await skipStop(currentJourney.id, stopId, journeyIdentity());
+      const updated = await reloadJourney(currentJourney.id);
+      await loadJourneySummaries();
+      setNavigationTargetId(null);
+      setAutoNavigate(true);
+      if (isJourneyProcessed(updated)) {
+        await completeCurrentJourney(updated);
+      } else {
+        setView('active-journey');
+      }
+      return updated;
+    } catch (error) {
+      setJourneyActionError(error.message || 'Could not skip this stop. Try again.');
+      return null;
+    } finally {
+      setProcessingStopId(null);
+    }
+  };
+
+  const navActive = (() => {
+    if (view === 'feed') return 'feed';
+    if (view === 'profile' || view === 'passport') return 'profile';
+    if (view.startsWith('builder') || ['generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
+    return 'home';
+  })();
+
+  const renderShell = (content) => (
+    <main className="app-shell" data-app-shell aria-label="QudsPath">
+      <div className="screen-scroll">
+        {content}
+      </div>
+      <BottomNav active={navActive} onChange={goTab} />
+    </main>
+  );
 
   if (authStatus === 'loading') {
     return (
@@ -185,276 +352,183 @@ function App() {
   }
 
   if (view === 'builder-1') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyBuilderStep1
-            onBack={() => setView('home')}
-            onContinue={(data) => {
-              updateBuilder(data);
-              setView('builder-2');
-            }}
-          />
-        </div>
-      </main>
+    return renderShell(
+      <JourneyBuilderStep1
+        onBack={() => setView('home')}
+        onContinue={(data) => {
+          updateBuilder(data);
+          setView('builder-2');
+        }}
+      />
     );
   }
 
   if (view === 'builder-2') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyBuilderStep2
-            onBack={() => setView('builder-1')}
-            onContinue={(data) => {
-              updateBuilder(data);
-              setView('builder-3');
-            }}
-          />
-        </div>
-      </main>
+    return renderShell(
+      <JourneyBuilderStep2
+        onBack={() => setView('builder-1')}
+        onContinue={(data) => {
+          updateBuilder(data);
+          setView('builder-3');
+        }}
+      />
     );
   }
 
   if (view === 'builder-3') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyBuilderStep3 onBack={() => setView('builder-2')} onContinue={() => setView('builder-4')} />
-        </div>
-      </main>
-    );
+    return renderShell(<JourneyBuilderStep3 onBack={() => setView('builder-2')} onContinue={() => setView('builder-4')} />);
   }
 
   if (view === 'builder-4') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyBuilderStep4 onBack={() => setView('builder-3')} onContinue={() => setView('builder-5')} />
-        </div>
-      </main>
-    );
+    return renderShell(<JourneyBuilderStep4 onBack={() => setView('builder-3')} onContinue={() => setView('builder-5')} />);
   }
 
   if (view === 'builder-5') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyBuilderStep5 onBack={() => setView('builder-4')} onContinue={() => createJourneyFromBuilder()} error={builderError} />
-        </div>
-      </main>
-    );
+    return renderShell(<JourneyBuilderStep5 onBack={() => setView('builder-4')} onContinue={() => createJourneyFromBuilder()} error={builderError} />);
   }
 
   if (view === 'generating') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyGenerating onComplete={() => setView('recommendation')} />
-        </div>
-      </main>
-    );
+    return renderShell(<JourneyGenerating onComplete={() => setView('recommendation')} />);
   }
 
   if (view === 'recommendation') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyRecommendation onBack={() => setView('builder-5')} onChoose={() => setView('overview')} />
-        </div>
-      </main>
-    );
+    return renderShell(<JourneyRecommendation onBack={() => setView('builder-5')} onChoose={() => setView('overview')} />);
   }
 
   if (view === 'overview') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyOverview
-            journey={currentJourney}
-            onBack={() => setView('recommendation')}
-            onAdjust={() => setView('builder-1')}
-            onStart={() => {
-              setNavigationTargetId(null);
-              setAutoNavigate(false);
-              setView('active-journey');
-            }}
-            onNavigateToPlace={(place) => {
-              setNavigationTargetId(place.placeId);
-              setAutoNavigate(true);
-              setView('active-journey');
-            }}
-          />
-        </div>
-      </main>
+    return renderShell(
+      <JourneyOverview
+        journey={currentJourney}
+        onBack={() => setView('recommendation')}
+        onAdjust={() => setView('builder-1')}
+        onStart={() => {
+          setNavigationTargetId(null);
+          setAutoNavigate(false);
+          void continueJourney(currentJourney);
+        }}
+        onNavigateToPlace={(place) => {
+          setNavigationTargetId(place.placeId);
+          setAutoNavigate(true);
+          setView('active-journey');
+        }}
+      />
     );
   }
 
   if (view === 'active-journey') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <ActiveJourney
-            journey={currentJourney}
-            targetPlaceId={navigationTargetId}
-            autoNavigate={autoNavigate}
-            onBack={() => setView('overview')}
-            onAdjust={() => setView('updated')}
-            onArrive={() => setView('stop')}
-            onSharePhoto={() => {
-              setOpenFeedUpload(true);
-              setView('feed');
-            }}
-          />
-        </div>
-      </main>
+    return renderShell(
+      <ActiveJourney
+        journey={currentJourney}
+        targetPlaceId={navigationTargetId}
+        autoNavigate={autoNavigate}
+        actionError={journeyActionError}
+        processingStopId={processingStopId}
+        onBack={() => setView('journey')}
+        onAdjust={() => setView('updated')}
+        onArrive={handleArriveAtStop}
+        onSkip={handleSkipStop}
+        onSharePhoto={() => {
+          setOpenFeedUpload(true);
+          setView('feed');
+        }}
+      />
     );
   }
 
   if (view === 'updated') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyUpdated onBack={() => setView('active-journey')} onContinue={() => setView('active-journey')} />
-        </div>
-      </main>
-    );
+    return renderShell(<JourneyUpdated onBack={() => setView('active-journey')} onContinue={() => setView('active-journey')} />);
   }
 
   if (view === 'journey') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
+    return renderShell(
           <JourneyScreen
             journey={currentJourney}
-            onContinue={() => setView('active-journey')}
+            journeys={journeySummaries}
+            loading={journeysStatus === 'loading'}
+            error={journeysError}
+            cancelingJourneyId={cancelingJourneyId}
+            onSelectJourney={selectJourney}
+            onContinue={continueJourney}
+            onCancelJourney={cancelJourney}
             onPlanNew={() => setView('builder-1')}
             onNavigateToPlace={(place) => {
-              setNavigationTargetId(place.placeId);
-              setAutoNavigate(true);
-              setView('active-journey');
-            }}
-          />
-        </div>
-        <BottomNav active="journey" onChange={goTab} />
-      </main>
+          setNavigationTargetId(place.placeId);
+          setAutoNavigate(true);
+          setView('active-journey');
+        }}
+      />
     );
   }
 
   if (view === 'stop') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <StopExperience
-            onBack={() => setView('active-journey')}
-            onComplete={() => setView('complete')}
-            onSkip={() => setView('active-journey')}
-          />
-        </div>
-      </main>
+    return renderShell(
+      <StopExperience
+        stop={lastReachedStop}
+        journey={currentJourney}
+        onBack={() => setView('active-journey')}
+        onComplete={() => {
+          setLastReachedStop(null);
+          setView('active-journey');
+        }}
+        onSkip={() => setView('active-journey')}
+      />
     );
   }
 
   if (view === 'complete') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <JourneyComplete onViewPassport={() => {
-            setView('profile');
-            if (currentUser) void loadProfile();
-          }} onExploreMore={() => setView('builder-1')} />
-        </div>
-      </main>
+    return renderShell(
+      <JourneyComplete onViewPassport={() => {
+        setView('profile');
+        if (currentUser) void loadProfile();
+      }} onExploreMore={() => setView('builder-1')} />
     );
   }
 
   if (view === 'passport') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <PassportScreen onBack={() => setView('complete')} passport={passport} user={currentUser} />
-        </div>
-      </main>
-    );
+    return renderShell(<PassportScreen onBack={() => setView('complete')} passport={passport} user={currentUser} />);
   }
 
   if (view === 'profile') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <ProfileScreen
-            currentUser={currentUser}
-            profile={profile}
-            loading={Boolean(currentUser && profileStatus === 'loading')}
-            error={profileError}
-            onRetry={loadProfile}
-            onAuthenticated={handleAuthenticated}
-            onLogout={handleLogout}
-            onUpdateProfile={handleProfileUpdate}
-            onOpenJourney={openOwnedJourney}
-          />
-        </div>
-        <BottomNav active="profile" onChange={goTab} />
-      </main>
+    return renderShell(
+      <ProfileScreen
+        currentUser={currentUser}
+        profile={profile}
+        loading={Boolean(currentUser && profileStatus === 'loading')}
+        error={profileError}
+        onRetry={loadProfile}
+        onAuthenticated={handleAuthenticated}
+        onLogout={handleLogout}
+        onUpdateProfile={handleProfileUpdate}
+        onOpenJourney={openOwnedJourney}
+      />
     );
   }
 
   if (view === 'feed') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <FeedScreen
-            currentUser={currentUser}
-            currentJourney={currentJourney}
-            openUpload={openFeedUpload}
-            onUploadOpenHandled={() => setOpenFeedUpload(false)}
-            onRequireAuth={() => setView('profile')}
-          />
-        </div>
-        <BottomNav active="feed" onChange={goTab} />
-      </main>
+    return renderShell(
+      <FeedScreen
+        currentUser={currentUser}
+        currentJourney={currentJourney}
+        openUpload={openFeedUpload}
+        onUploadOpenHandled={() => setOpenFeedUpload(false)}
+        onRequireAuth={() => setView('profile')}
+      />
     );
   }
 
   if (view === 'explore') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <ExploreScreen onViewPlace={() => setView('place-detail')} />
-        </div>
-        <BottomNav active="explore" onChange={goTab} />
-      </main>
-    );
+    return renderShell(<ExploreScreen onViewPlace={() => setView('place-detail')} />);
   }
 
   if (view === 'place-detail') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <PlaceDetail onBack={() => setView('explore')} />
-        </div>
-      </main>
-    );
+    return renderShell(<PlaceDetail onBack={() => setView('explore')} />);
   }
 
   if (view === 'states') {
-    return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
-        <div className="screen-scroll">
-          <QudsStates onBack={goHome} />
-        </div>
-      </main>
-    );
+    return renderShell(<QudsStates onBack={goHome} />);
   }
 
-  return (
-    <main className="app-shell" data-app-shell aria-label="QudsPath">
-      <div className="screen-scroll">
-        <HomeScreen onNavigate={goTab} onStartBuilder={() => setView('builder-1')} />
-      </div>
-      <BottomNav active="home" onChange={goTab} />
-    </main>
-  );
+  return renderShell(<HomeScreen currentJourney={currentJourney} onNavigate={goTab} onStartBuilder={() => setView('builder-1')} />);
 }
 
 createRoot(document.getElementById('root')).render(

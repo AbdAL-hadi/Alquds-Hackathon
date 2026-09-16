@@ -11,11 +11,13 @@ export function buildRouteMarkerData(stops = [], progress = {}) {
   const currentIndex = progress.currentStopIndex ?? 0;
   return stops.map((stop, index) => {
     const id = stop.placeId == null ? null : String(stop.placeId);
-    const completed = Boolean(id && (visited.has(id) || skipped.has(id)));
+    const isVisited = Boolean(id && visited.has(id));
+    const isSkipped = Boolean(id && skipped.has(id));
     return {
       ...stop,
+      stopNumber: index + 1,
       position: toLatLng(stop.location),
-      state: completed ? 'completed' : index === currentIndex ? 'current' : 'upcoming',
+      state: isVisited ? 'visited' : isSkipped ? 'skipped' : index === currentIndex ? 'current' : 'upcoming',
     };
   }).filter(stop => stop.position);
 }

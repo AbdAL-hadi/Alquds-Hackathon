@@ -18,6 +18,7 @@
   --color-success: #47775f;
   --color-warning: #b7793b;
   --page-padding: 20px;
+  --bottom-nav-height: 72px;
 }
 
 *,
@@ -73,6 +74,7 @@ button:focus-visible {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
   scrollbar-width: none;
 }
 
@@ -923,7 +925,7 @@ button:focus-visible {
 
 .builder-footer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--bottom-nav-height);
   padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(28,36,33,.08);
   background: var(--color-ivory);
@@ -3359,7 +3361,7 @@ button:focus-visible {
 
 .stop-footer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--bottom-nav-height);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4777,7 +4779,7 @@ button:focus-visible {
 
 .updated-footer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--bottom-nav-height);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4794,6 +4796,11 @@ button:focus-visible {
   background: transparent;
   font-size: 15px;
   font-weight: 700;
+}
+
+.updated-secondary--danger {
+  border-color: rgba(169,68,66,.22);
+  color: #a94442;
 }
 
 .updated-sheet {
@@ -5182,13 +5189,108 @@ button:focus-visible {
 
 .journey-tab-actions {
   position: sticky;
-  bottom: 0;
+  bottom: var(--bottom-nav-height);
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(28,36,33,.08);
   background: var(--color-ivory);
+}
+
+.journey-collection {
+  padding: 0 20px 18px;
+}
+
+.journey-card-list {
+  display: grid;
+  gap: 10px;
+}
+
+.journey-summary-card {
+  overflow: hidden;
+  border: 1px solid rgba(28,36,33,.08);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(13,41,36,.06);
+}
+
+.journey-summary-card--selected {
+  border-color: rgba(184,138,68,.45);
+}
+
+.journey-summary-card__main {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 74px;
+  padding: 14px;
+  border: 0;
+  color: var(--color-text);
+  background: transparent;
+  text-align: left;
+}
+
+.journey-summary-card__main span {
+  display: grid;
+  gap: 4px;
+}
+
+.journey-summary-card__main strong {
+  color: var(--color-green-primary);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.journey-summary-card__main small,
+.journey-summary-card__main em {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.journey-summary-card__main i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: block;
+  max-width: 100%;
+  height: 3px;
+  background: var(--color-gold);
+}
+
+.journey-summary-card__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 14px 14px;
+}
+
+.journey-summary-card__actions button {
+  min-height: 38px;
+  border: 1px solid rgba(21,59,50,.14);
+  border-radius: 8px;
+  color: var(--color-green-primary);
+  background: rgba(21,59,50,.04);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.journey-summary-card__actions button:last-child {
+  border-color: rgba(169,68,66,.18);
+  color: #a94442;
+  background: rgba(169,68,66,.04);
+}
+
+.journey-error {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(169,68,66,.18);
+  border-radius: 8px;
+  color: #8f3735;
+  background: rgba(169,68,66,.06);
+  font-size: 12px;
 }
 
 .auth-restore-state {
@@ -5326,6 +5428,11 @@ button:focus-visible {
 }
 
 .bottom-nav {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
   display: flex;
   min-height: 72px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -5451,7 +5558,8 @@ button:focus-visible {
   background: #efeae0;
 }
 
-.route-map-legend__dot--done {
+.route-map-legend__dot--done,
+.route-map-legend__dot--visited {
   border-color: var(--color-green-primary);
   background: var(--color-green-primary);
 }
@@ -5459,6 +5567,11 @@ button:focus-visible {
 .route-map-legend__dot--current {
   border-color: var(--color-gold);
   background: var(--color-gold);
+}
+
+.route-map-legend__dot--skipped {
+  border-color: var(--color-text-secondary);
+  background: transparent;
 }
 
 .leaflet-container {
@@ -5538,9 +5651,16 @@ button:focus-visible {
   font-weight: 800;
 }
 
-.journey-marker--completed {
+.journey-marker--completed,
+.journey-marker--visited {
   color: #fff;
   background: var(--color-green-primary);
+}
+
+.journey-marker--skipped {
+  border-style: dashed;
+  color: var(--color-text-secondary);
+  background: #efeae0;
 }
 
 .journey-marker--current {

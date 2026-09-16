@@ -4,7 +4,6 @@ import RouteMap from './components/RouteMap.jsx';
 import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
 import { distanceMeters, watchLocation } from './services/geolocation.js';
 import { getWalkingDirections } from './services/routesApi.js';
-import { markStopVisited } from './journeyApi.js';
 import { localizedValue } from './services/text.js';
 
 const CONDITIONS = [
@@ -16,10 +15,12 @@ const CONDITIONS = [
 
 const REASONS = ['I have less time', "I'm tired", 'Less walking', 'Skip this stop', 'I want food', 'I need a rest'];
 const ARRIVAL_THRESHOLD_METERS = 50;
+const ARRIVAL_MAX_ACCURACY_METERS = 60;
+const ARRIVAL_STABLE_READINGS = 2;
 const ROUTE_REFRESH_METERS = 35;
 const ROUTE_REFRESH_MS = 30000;
 
-export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = false, onBack, onAdjust, onArrive, onSharePhoto }) {
+export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = false, actionError = '', processingStopId = null, onBack, onAdjust, onArrive, onSkip, onSharePhoto }) {
   const [navigating, setNavigating] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
@@ -29,9 +30,13 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
   const [nextRoute, setNextRoute] = useState(null);
   const [routeError, setRouteError] = useState('');
   const [arriving, setArriving] = useState(false);
+  const [arrivalStatus, setArrivalStatus] = useState('');
   const [selectedPlace, setSelectedPlace] = useState(null);
   const [localTargetId, setLocalTargetId] = useState(null);
   const lastRouteRef = useRef({ position: null, time: 0, stopId: null });
+  const stableArrivalRef = useRef({ stopId: null, count: 0 });
+  const submittedArrivalRef = useRef(new Set());
+  const arrivingRef = useRef(false);
 
   useEffect(() => {
     if (autoNavigate) setNavigating(true);
@@ -45,7 +50,9 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
   const afterStop = stops[targetIndex + 1] || null;
   const nextStopCoordinates = toCoordinateObject(nextStop?.location);
   const stopDistance = currentPosition && nextStopCoordinates ? distanceMeters(currentPosition, nextStopCoordinates) : null;
+  const hasAccurateGps = currentPosition?.accuracyMeters == null || currentPosition.accuracyMeters <= ARRIVAL_MAX_ACCURACY_METERS;
   const isNearStop = Number.isFinite(stopDistance) && stopDistance <= ARRIVAL_THRESHOLD_METERS;
+  const canAutoConfirmArrival = isNearStop && hasAccurateGps;
   const completedCount = new Set([...(progress.visitedStops || []), ...(progress.skippedStops || [])]).size;
   const totalStops = stops.length || 5;
 
@@ -54,6 +61,14 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
     setLocationError('');
     return watchLocation(setCurrentPosition, error => setLocationError(error.message));
   }, [navigating]);
+
+  useEffect(() => {
+    setNextRoute(null);
+    setRouteError('');
+    setArrivalStatus('');
+    lastRouteRef.current = { position: null, time: 0, stopId: nextStop?.placeId || null };
+    stableArrivalRef.current = { stopId: nextStop?.placeId || null, count: 0 };
+  }, [journey?.id, nextStop?.placeId]);
 
   useEffect(() => {
     if (!navigating || !currentPosition || !nextStopCoordinates) return undefined;
@@ -84,20 +99,61 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
   const routeDistance = nextRoute?.distanceMeters ? Math.round(nextRoute.distanceMeters) : null;
   const instructions = useMemo(() => nextRoute?.instructions?.slice(0, 6) || [], [nextRoute]);
 
-  const confirmArrival = async () => {
-    if (arriving) return;
+  const confirmArrival = async (source = 'manual') => {
+    if (arrivingRef.current) return;
     if (!journey?.id || !nextStop?.placeId) {
       onArrive?.();
       return;
     }
+    const stopId = String(nextStop.placeId);
+    if (submittedArrivalRef.current.has(stopId)) return;
+    submittedArrivalRef.current.add(stopId);
+    arrivingRef.current = true;
     setArriving(true);
+    setArrivalStatus(source === 'auto' ? 'Arrival confirmed' : '');
     try {
-      await markStopVisited(journey.id, nextStop.placeId);
-      onArrive?.();
+      const updated = await onArrive?.(nextStop);
+      if (!updated) submittedArrivalRef.current.delete(stopId);
+    } catch {
+      submittedArrivalRef.current.delete(stopId);
     } finally {
+      arrivingRef.current = false;
       setArriving(false);
     }
   };
+
+  const skipCurrentStop = async () => {
+    if (arrivingRef.current || !nextStop?.placeId) return;
+    arrivingRef.current = true;
+    setArriving(true);
+    try {
+      await onSkip?.(nextStop);
+    } finally {
+      arrivingRef.current = false;
+      setArriving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!navigating || !nextStop?.placeId || !currentPosition || arrivingRef.current) return;
+    const stopId = String(nextStop.placeId);
+    if (submittedArrivalRef.current.has(stopId)) return;
+    if (!isNearStop) {
+      stableArrivalRef.current = { stopId, count: 0 };
+      setArrivalStatus('');
+      return;
+    }
+    if (!hasAccurateGps) {
+      stableArrivalRef.current = { stopId, count: 0 };
+      setArrivalStatus('You are near this stop, but GPS accuracy is too poor to confirm automatically.');
+      return;
+    }
+    const previous = stableArrivalRef.current.stopId === stopId ? stableArrivalRef.current.count : 0;
+    const count = previous + 1;
+    stableArrivalRef.current = { stopId, count };
+    setArrivalStatus(count >= ARRIVAL_STABLE_READINGS ? 'Arrival confirmed' : 'You are near this stop');
+    if (count >= ARRIVAL_STABLE_READINGS) void confirmArrival('auto');
+  }, [navigating, currentPosition, nextStop?.placeId, isNearStop, hasAccurateGps]);
 
   return (
     <section className="active-journey-screen" aria-labelledby="active-title">
@@ -138,7 +194,8 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
           {currentPosition?.accuracyMeters && <p className="location-note">GPS accuracy: {currentPosition.accuracyMeters} m.</p>}
           {locationError && <p className="location-note location-note--error">{locationError}</p>}
           {routeError && <p className="location-note location-note--warning">{routeError}</p>}
-          {isNearStop && <p className="arrival-note">You are near this stop.</p>}
+          {arrivalStatus && <p className="arrival-note">{arrivalStatus}</p>}
+          {actionError && <p className="location-note location-note--error">{actionError}</p>}
 
           <div className="active-conditions">
             {CONDITIONS.map(([label, tone]) => (
@@ -160,6 +217,11 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
           {navigating && (
             <button type="button" className="arrived-button pressable" onClick={confirmArrival} disabled={arriving}>
               {arriving ? 'Confirming...' : "I've arrived"}
+            </button>
+          )}
+          {navigating && onSkip && (
+            <button type="button" className="sheet-cancel pressable" onClick={skipCurrentStop} disabled={arriving || processingStopId === nextStop?.placeId}>
+              Skip this stop
             </button>
           )}
         </article>
