@@ -124,6 +124,8 @@ export const realPlaces = Object.freeze([
     visitMinutes: 20,
     routeOrder: 4,
     sourceKeys: [osm, unesco, visitPalestine],
+    imageUrl: 'https://images.unsplash.com/photo-1677750844105-446e04b84dad?w=900&h=680&fit=crop&auto=format',
+    audioGuide: { title: 'Via Dolorosa walking guide', durationSeconds: 78 },
   },
   {
     slug: 'church-of-the-holy-sepulchre',

@@ -104,4 +104,7 @@ test('duplicate emails are rejected and another account cannot access the first 
   await second.get(`/api/journeys/${journey._id}`).expect(404, {
     error: { code: 'JOURNEY_NOT_FOUND', message: 'Journey not found' },
   });
+  await second.post(`/api/journeys/${journey._id}/stops`).send({ placeId: journey.orderedStops[0].placeId.toString() }).expect(404, {
+    error: { code: 'JOURNEY_NOT_FOUND', message: 'Journey not found' },
+  });
 });

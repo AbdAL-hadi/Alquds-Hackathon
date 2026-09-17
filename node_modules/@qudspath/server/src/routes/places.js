@@ -27,8 +27,12 @@ export function createPlacesRouter({ isDatabaseReady, placeRepository }) {
     return res.json(await placeRepository.listPublished({ category, interest }));
   });
   router.get('/:id', async (req, res) => {
-    if (!/^[a-f\d]{24}$/i.test(req.params.id)) return error(res, 400, 'INVALID_PLACE_ID', 'Invalid place id');
-    const result = await placeRepository.findPublishedById(req.params.id);
+    const identifier = String(req.params.id || '').trim().toLowerCase();
+    if (!/^(?:[a-f\d]{24}|[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(identifier)) {
+      return error(res, 400, 'INVALID_PLACE_ID', 'Invalid place id or slug');
+    }
+    const finder = placeRepository.findPublishedByIdentifier || placeRepository.findPublishedById;
+    const result = await finder(identifier);
     if (!result) return error(res, 404, 'PLACE_NOT_FOUND', 'Place not found');
     return res.json(result);
   });

@@ -11,6 +11,8 @@ import { createJourneyRepository } from '../src/repositories/journeyRepository.j
 import { createPassportRepository } from '../src/repositories/passportRepository.js';
 import { createPlaceRepository } from '../src/repositories/placeRepository.js';
 import { seedDemoData } from '../src/services/seedDemoData.js';
+import { seedRealData } from '../src/services/seedRealData.js';
+import { seedHomeData } from '../src/services/seedHomeData.js';
 
 let mongo;
 let database;
@@ -102,8 +104,8 @@ test('GET /api/places/:id hides unpublished places and distinguishes invalid ids
     error: { code: 'PLACE_NOT_FOUND', message: 'Place not found' },
   });
   await request(app).get(`/api/places/${new mongoose.Types.ObjectId()}`).expect(404);
-  await request(app).get('/api/places/nope').expect(400, {
-    error: { code: 'INVALID_PLACE_ID', message: 'Invalid place id' },
+  await request(app).get('/api/places/nope_value').expect(400, {
+    error: { code: 'INVALID_PLACE_ID', message: 'Invalid place id or slug' },
   });
 });
 
@@ -357,4 +359,137 @@ test('admin manages places, route edges, and data quality', async () => {
   assert.equal(archived.body.data.archived, true);
   await request(app).patch('/api/admin/places/not-an-id').send({}).expect(400);
   await request(app).patch(`/api/admin/places/${new mongoose.Types.ObjectId()}`).send({ visitMinutes: 5 }).expect(404);
+});
+
+test('home catalog place slugs return distinct details and sources', async () => {
+  await seedRealData(database.models);
+  await seedHomeData(database.models);
+  const expected = {
+    'via-dolorosa-jerusalem': 'qudspath-real-osm-v1',
+    'mahane-yehuda-market': 'qudspath-home-mahane-v1',
+    'dome-of-the-rock': 'qudspath-home-dome-v1',
+  };
+  const details = {};
+  for (const slug of Object.keys(expected)) {
+    const response = await request(app).get(`/api/places/${slug}`).expect(200);
+    details[slug] = response.body.data;
+    assert.equal(response.body.data.slug, slug);
+    assert(response.body.data.content.some(content => content.language === 'ar'));
+    assert(response.body.data.sources.some(source => source.key === expected[slug]));
+  }
+  assert.notEqual(details['via-dolorosa-jerusalem'].description.en, details['mahane-yehuda-market'].description.en);
+  assert.notEqual(details['mahane-yehuda-market'].description.en, details['dome-of-the-rock'].description.en);
+  assert.equal(details['mahane-yehuda-market'].sources.some(source => source.key === expected['dome-of-the-rock']), false);
+  assert.equal(details['dome-of-the-rock'].sources.some(source => source.key === expected['mahane-yehuda-market']), false);
+});
+
+test('adding a place persists an idempotent stop and recalculates live and fallback routes', async () => {
+  const routeCalls = [];
+  const routedApp = createApp({
+    isDatabaseReady: () => database.isReady(),
+    placeRepository: createPlaceRepository(database.models),
+    journeyRepository: createJourneyRepository(database.models),
+    routeService: {
+      async getDirections({ start, end, waypoints }) {
+        routeCalls.push({ start, end, waypoints });
+        return {
+          distanceMeters: 4321,
+          durationSeconds: 1234,
+          geometry: { type: 'LineString', coordinates: [start, ...waypoints, end] },
+          source: 'test-ors',
+        };
+      },
+    },
+  });
+  const created = await request(routedApp).post('/api/journeys').send({
+    selectedDate: '2026-09-12',
+    startLocation: 'Damascus Gate',
+    startCoordinates: { longitude: 35.22962, latitude: 31.78212 },
+    availableHours: 4,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['walking', 'culture', 'history'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    datasetVersion: 'real-v1',
+    sessionId: 'add-stop-session',
+  }).expect(201);
+  const journeyId = created.body.data.id;
+  const mahane = await database.models.Place.findOne({ slug: 'mahane-yehuda-market' }).lean();
+  const live = await request(routedApp).post(`/api/journeys/${journeyId}/stops`).send({ placeId: mahane._id.toString() }).expect(200);
+  assert.equal(live.body.added, true);
+  assert.equal(live.body.alreadyAdded, false);
+  assert.equal(live.body.journey.revision, 2);
+  assert.equal(live.body.journey.orderedStops.at(-1).placeId, mahane._id.toString());
+  assert.equal(live.body.journey.routeSource, 'test-ors');
+  assert.equal(live.body.journey.distanceMeters, 4321);
+  assert.deepEqual(routeCalls.at(-1).start, [35.22962, 31.78212]);
+  assert(routeCalls.at(-1).waypoints.every(point => point.length === 2));
+
+  const duplicate = await request(routedApp).post(`/api/journeys/${journeyId}/stops`).send({ placeId: mahane._id.toString() }).expect(200);
+  assert.equal(duplicate.body.added, false);
+  assert.equal(duplicate.body.alreadyAdded, true);
+  assert.equal(duplicate.body.journey.revision, 2);
+  assert.equal(duplicate.body.journey.orderedStops.filter(stop => stop.placeId === mahane._id.toString()).length, 1);
+
+  const fallbackPlace = await database.models.Place.findOne({ slug: 'demo-market-lane' }).lean();
+  const fallback = await request(app).post(`/api/journeys/${journeyId}/stops`).send({ placeId: fallbackPlace._id.toString() }).expect(200);
+  assert.equal(fallback.body.journey.routeSource, 'static-estimate');
+  assert.equal(fallback.body.journey.estimatesAreApproximate, true);
+  assert.equal(fallback.body.journey.geometry.type, 'LineString');
+  assert.equal(fallback.body.journey.revision, 3);
+
+  await request(app).patch(`/api/journeys/${journeyId}/status`).send({ status: 'completed' }).expect(200);
+  const blocked = await request(app).post(`/api/journeys/${journeyId}/stops`).send({ placeId: (await database.models.Place.findOne({ slug: 'demo-viewpoint' }).lean())._id.toString() }).expect(409);
+  assert.equal(blocked.body.error.code, 'JOURNEY_COMPLETED');
+});
+
+test('an empty planned journey accepts its first real place and exposes a map-ready marker', async () => {
+  const empty = await database.models.Journey.create({
+    sessionId: 'empty-journey-add-session',
+    selectedDate: new Date('2026-09-12T00:00:00.000Z'),
+    startLocation: 'Use my location',
+    startCoordinates: null,
+    destinationCoordinates: null,
+    datasetVersion: 'real-v1',
+    availableHours: 3,
+    budgetMinor: 5000,
+    currency: 'ILS',
+    preferredLanguage: 'ar',
+    interests: ['walking', 'culture'],
+    categories: [],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    selectedPlaces: [],
+    orderedStops: [],
+    estimatedTotalDurationMinutes: 0,
+    estimatedWalkingTravelMinutes: 0,
+    estimatedCostMinor: 0,
+    warnings: [],
+    unmetPreferences: [],
+    estimatesAreApproximate: true,
+    status: 'planned',
+  });
+  const place = await database.models.Place.findOne({ slug: 'dome-of-the-rock' }).lean();
+
+  await request(app).post(`/api/journeys/${empty._id}/start`).send({ sessionId: 'empty-journey-add-session' }).expect(409, {
+    error: { code: 'JOURNEY_EMPTY', message: 'Add a place before starting this journey' },
+  });
+
+  const added = await request(app)
+    .post(`/api/journeys/${empty._id}/stops`)
+    .send({ placeId: place._id.toString(), sessionId: 'empty-journey-add-session' })
+    .expect(200);
+
+  assert.equal(added.body.added, true);
+  assert.equal(added.body.alreadyAdded, false);
+  assert.equal(added.body.journey.orderedStops.length, 1);
+  assert.equal(added.body.journey.orderedStops[0].placeId, place._id.toString());
+  assert.deepEqual(added.body.journey.orderedStops[0].location.coordinates, place.location.coordinates);
+  assert.equal(added.body.journey.estimatedWalkingTravelMinutes, 0);
+  assert.equal(added.body.journey.routeSource, 'static-estimate');
+
+  const persisted = await database.models.Journey.findById(empty._id).lean();
+  assert.equal(persisted.orderedStops.length, 1);
+  assert.equal(persisted.selectedPlaces[0].toString(), place._id.toString());
 });

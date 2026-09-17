@@ -121,6 +121,8 @@ export function createPlaceSchema() {
     name: { type: localizedTextSchema, required: true },
     description: { type: localizedTextSchema, required: true },
     detailedDescription: { type: localizedTextSchema, default: null },
+    imageUrl: { type: String, trim: true, default: null, maxlength: 2048 },
+    audioGuide: { type: Schema.Types.Mixed, default: null },
     location: { type: pointSchema, required: true },
     category: { type: String, required: true, enum: PLACE_CATEGORIES },
     interests: {
@@ -306,6 +308,7 @@ export function createJourneySchema() {
     pace: { type: String, required: true, enum: JOURNEY_PACES },
     selectedPlaces: { type: [{ type: Schema.Types.ObjectId, ref: 'Place' }], default: [] },
     orderedStops: { type: [stopSchema], default: [] },
+    revision: { type: Number, required: true, min: 1, validate: Number.isInteger, default: 1 },
     estimatedTotalDurationMinutes: { type: Number, required: true, min: 0, validate: Number.isInteger },
     estimatedWalkingTravelMinutes: { type: Number, required: true, min: 0, validate: Number.isInteger },
     distanceMeters: { type: Number, default: null, min: 0 },

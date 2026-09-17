@@ -45,8 +45,17 @@ function identityError(res) {
 function sendGuideResult(res, result) {
   if (result?.error === 'NOT_FOUND') return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
   if (result?.error === 'ARCHIVED') return error(res, 409, 'JOURNEY_ARCHIVED', 'Archived journey cannot be modified');
+  if (result?.error === 'EMPTY') return error(res, 409, 'JOURNEY_EMPTY', 'Add a place before starting this journey');
   if (result?.error === 'STOP_NOT_FOUND') return error(res, 404, 'JOURNEY_STOP_NOT_FOUND', 'Journey stop not found');
   if (result?.error === 'INVALID_PROGRESS') return error(res, 400, 'INVALID_JOURNEY_PROGRESS', 'Invalid journey progress');
+  return res.status(200).json(result);
+}
+
+function sendAddPlaceResult(res, result) {
+  if (result?.error === 'NOT_FOUND') return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
+  if (result?.error === 'PLACE_NOT_FOUND') return error(res, 404, 'PLACE_NOT_FOUND', 'Place not found');
+  if (result?.error === 'ARCHIVED') return error(res, 409, 'JOURNEY_ARCHIVED', 'Archived journey cannot be modified');
+  if (result?.error === 'COMPLETED') return error(res, 409, 'JOURNEY_COMPLETED', 'Completed journey cannot be modified');
   return res.status(200).json(result);
 }
 
@@ -184,6 +193,16 @@ export function createJourneysRouter({ isDatabaseReady, journeyRepository, route
     const identity = requestIdentity(req, authEnabled, { includeBody: true });
     if (authEnabled && !identity) return identityError(res);
     return sendGuideResult(res, await journeyRepository.updateProgress(req.params.id, req.body, identity));
+  });
+
+  router.post('/:id/stops', async (req, res) => {
+    if (!await requireDatabase(isDatabaseReady, res)) return;
+    if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
+    const placeId = typeof req.body?.placeId === 'string' ? req.body.placeId.trim() : '';
+    if (!validObjectId(placeId)) return error(res, 400, 'INVALID_PLACE_ID', 'A real place id is required');
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    return sendAddPlaceResult(res, await journeyRepository.addPlaceToJourney(req.params.id, placeId, identity, routeService));
   });
 
   router.post('/:id/stops/:stopId/visit', async (req, res) => {

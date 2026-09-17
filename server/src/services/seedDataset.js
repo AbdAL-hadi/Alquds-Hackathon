@@ -22,7 +22,10 @@ export async function seedDataset(models, {
 
   await Place.bulkWrite(places.map(place => upsert(
     { slug: place.slug },
-    { ...place, operationalSourceId: defaultSource?._id || null },
+    {
+      ...place,
+      operationalSourceId: sourceByKey.get(place.sourceKeys?.[0] || source?.key)?._id || defaultSource?._id || null,
+    },
   )));
   const seededPlaces = await Place.find({ slug: { $in: places.map(place => place.slug) } }).select('_id slug').lean();
   const placeBySlug = new Map(seededPlaces.map(item => [item.slug, item]));

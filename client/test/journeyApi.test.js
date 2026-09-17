@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   archiveJourney,
+  addJourneyStop,
   completeJourney,
   getJourney,
   getJourneyGuide,
@@ -77,4 +78,23 @@ test('journey API helpers can rely on authenticated session without userId query
   assert.equal(calls[0].path, '/api/journeys');
   assert.equal(calls[1].path, '/api/journeys/journey-1');
   assert.equal(calls[2].path, '/api/journeys/journey-1/status');
+});
+
+test('addJourneyStop posts the real place id to the journey stops endpoint', async t => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (path, options = {}) => {
+    calls.push({ path, options });
+    return new Response(JSON.stringify({ journey: { id: 'journey-1' }, added: true, alreadyAdded: false }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await addJourneyStop('journey-1', '507f1f77bcf86cd799439011', { sessionId: 'local-demo-session' });
+  assert.equal(response.added, true);
+  assert.equal(calls[0].path, '/api/journeys/journey-1/stops?sessionId=local-demo-session');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].options.body), { placeId: '507f1f77bcf86cd799439011' });
 });

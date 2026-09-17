@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { realPlaces, realSources, REAL_DATASET_VERSION } from '../src/data/realDataset.js';
+import { homePlaces, homeSources, HOME_DATASET_VERSION } from '../src/data/homeDataset.js';
 import { demoPlaces } from '../src/data/demoDataset.js';
 import { planJourney } from '../src/services/journeyPlanner.js';
 
@@ -55,4 +56,21 @@ test('demo Arabic values are stored as normal text, not legacy escape or mojibak
     assert.doesNotMatch(place.description.ar, /[ÃØÙÂ]/);
     if (place.localTip?.ar) assert.doesNotMatch(place.localTip.ar, /[ÃØÙÂ]/);
   }
+});
+
+test('home catalog has independent sourced records for the requested nearby places', () => {
+  assert.equal(HOME_DATASET_VERSION, 'home-v1');
+  const sourceKeys = new Set(homeSources.map(source => source.key));
+  const places = new Map(homePlaces.map(place => [place.slug, place]));
+  for (const slug of ['mahane-yehuda-market', 'dome-of-the-rock']) {
+    const place = places.get(slug);
+    assert(place);
+    assert(place.name.ar && place.name.en);
+    assert(place.description.ar && place.description.en);
+    assert(place.detailedDescription.ar && place.detailedDescription.en);
+    assert(place.sourceKeys.length > 0);
+    assert(place.sourceKeys.every(key => sourceKeys.has(key)));
+    assert(place.imageUrl);
+  }
+  assert.notEqual(places.get('mahane-yehuda-market').description.en, places.get('dome-of-the-rock').description.en);
 });

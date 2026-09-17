@@ -23,6 +23,7 @@ const themeFilters = {
 
 const journeys = [
   {
+    slug: 'old-city-circuit',
     title: 'Old City Circuit',
     arabic: 'دورة البلد القديم',
     meta: '4 quarters · 3.2 km',
@@ -38,6 +39,7 @@ const journeys = [
     },
   },
   {
+    slug: 'sufi-pathways',
     title: 'Sufi Pathways',
     arabic: 'مسالك صوفية',
     meta: 'Muslim Quarter',
@@ -55,9 +57,9 @@ const journeys = [
 ];
 
 const places = [
-  { name: 'Via Dolorosa', district: 'Christian Quarter', duration: '45 min', img: STEPS_IMG, access: 'Partial', status: 'partial' },
-  { name: 'Mahane Yehuda', district: 'West Jerusalem', duration: '25 min', img: MARKET_IMG, access: 'Accessible', status: 'full' },
-  { name: 'Dome of the Rock', district: 'Al-Haram Al-Sharif', duration: '12 min', img: DOME_IMG, access: 'Unverified', status: 'unknown' },
+  { placeId: 'via-dolorosa-jerusalem', slug: 'via-dolorosa-jerusalem', title: 'Via Dolorosa', subtitle: 'Christian Quarter', image: STEPS_IMG, distance: '45 min', accessibilityStatus: 'partial' },
+  { placeId: 'mahane-yehuda-market', slug: 'mahane-yehuda-market', title: 'Mahane Yehuda', subtitle: 'West Jerusalem', image: MARKET_IMG, distance: '25 min', accessibilityStatus: 'full' },
+  { placeId: 'dome-of-the-rock', slug: 'dome-of-the-rock', title: 'Dome of the Rock', subtitle: 'Al-Haram Al-Sharif', image: DOME_IMG, distance: '12 min', accessibilityStatus: 'unknown' },
 ];
 
 export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate }) {
@@ -136,12 +138,12 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
       </div>
 
       <div className="journey-list">
-        {journeys.map((journey) => <JourneyCard key={journey.title} journey={journey} onClick={() => onOpenJourneyTemplate?.(journey.template)} />)}
+        {journeys.map((journey) => <JourneyCard key={journey.slug} journey={journey} onClick={() => onOpenJourneyTemplate?.(journey)} />)}
       </div>
 
       <div className="home-section home-section--nearby">
         <SectionHeader title="Near you now" action="Map view" onClick={() => onNavigate('explore')} />
-        {places.map((place) => <NearbyPlace key={place.name} place={place} onClick={onViewPlace} />)}
+        {places.map((place) => <NearbyPlace key={place.placeId} place={place} onClick={onViewPlace} />)}
       </div>
 
       <footer className="home-footer">
@@ -196,14 +198,18 @@ function JourneyCard({ journey, onClick }) {
 }
 
 function NearbyPlace({ place, onClick }) {
-  const symbol = { full: '✓', partial: '⚠', unknown: '?' }[place.status];
+  const symbol = { full: '✓', partial: '!', unknown: '?' }[place.accessibilityStatus];
   return (
-    <button type="button" className="nearby-place pressable" onClick={onClick} aria-label={`Open ${place.name}`}>
-      <img src={place.img} alt="" loading="lazy" />
+    <button type="button" className="nearby-place pressable" onClick={() => onClick?.(place.placeId, place)} aria-label={`Open ${place.title}`}>
+      <img src={place.image} alt="" loading="lazy" />
       <div>
-        <p><strong>{place.name}</strong><span>{place.duration}</span></p>
-        <p><span>{place.district}</span><small className={`access access--${place.status}`}>{symbol} {place.access}</small></p>
+        <p><strong>{place.title}</strong><span>{place.distance}</span></p>
+        <p><span>{place.subtitle}</span><small className={`access access--${place.accessibilityStatus}`}>{symbol} {accessibilityLabel(place.accessibilityStatus)}</small></p>
       </div>
     </button>
   );
+}
+
+function accessibilityLabel(status) {
+  return { full: 'Accessible', partial: 'Partial', unknown: 'Unverified' }[status] || 'Unverified';
 }

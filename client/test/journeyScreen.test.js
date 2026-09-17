@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../src/JourneyScreen.jsx', import.meta.url), 'utf8');
+const overviewSource = await readFile(new URL('../src/JourneyOverview.jsx', import.meta.url), 'utf8');
 const mainSource = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
 const activeJourneySource = await readFile(new URL('../src/ActiveJourney.jsx', import.meta.url), 'utf8');
 const stopExperienceSource = await readFile(new URL('../src/StopExperience.jsx', import.meta.url), 'utf8');
@@ -25,6 +26,16 @@ test('JourneyScreen no longer contains the old fake SVG map or hard-coded stop l
   assert.doesNotMatch(source, /StaticRouteMap|const\s+STOPS\s*=|<polyline|fake streets/);
   assert.doesNotMatch(source, /<svg\s+width=['"]100%['"]\s+height=['"]190/);
   assert.doesNotMatch(source, /Old City Circuit|3\/5/);
+});
+
+test('JourneyOverview sends real ordered stops and fallback geometry to Leaflet', () => {
+  assert.match(overviewSource, /const stops = Array\.isArray\(journey\?\.orderedStops\) \? journey\.orderedStops : \[\]/);
+  assert.match(overviewSource, /fallbackGeometry=\{fallbackGeometry\}/);
+  assert.match(overviewSource, /routeSource=\{journey\?\.routeSource\}/);
+  assert.match(overviewSource, /stops=\{stops\}/);
+  assert.match(overviewSource, /function buildFallbackGeometry\(stops\)/);
+  assert.doesNotMatch(overviewSource, /const\s+STOPS\s*=/);
+  assert.doesNotMatch(overviewSource, /function JerusalemMap/);
 });
 
 test('JourneyScreen renders real journey summaries and blocks archived continuation', () => {

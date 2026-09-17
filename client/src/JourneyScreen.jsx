@@ -109,7 +109,7 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
   const completed = routeStops.filter(stop => stop.state === 'done').length;
   const duration = journey?.estimatedTotalDurationMinutes ? String(journey.estimatedTotalDurationMinutes) + ' min' : '';
   const distance = journey?.distanceMeters ? (journey.distanceMeters / 1000).toFixed(1) + ' km' : '';
-  const canContinue = Boolean(journey && journey.status !== 'archived' && journey.status !== 'completed');
+  const canContinue = Boolean(journey && stops.length > 0 && journey.status !== 'archived' && journey.status !== 'completed');
 
   useEffect(() => {
     const currentStop = routeStops[progress.currentStopIndex];
@@ -197,6 +197,7 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
           </div>
 
           <footer className="journey-tab-actions">
+            {!stops.length && <p className="empty-note">Add a place from Explore to begin this journey.</p>}
             {canContinue && (
               <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => onContinue?.(journey)}>
                 {journey?.status === 'planned' ? AR_START : AR_CONTINUE}

@@ -23,8 +23,9 @@ import JourneyScreen from './JourneyScreen.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
-import { archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, saveJourney, skipStop, startJourney } from './journeyApi.js';
+import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
+import { getPlace } from './placesApi.js';
 import { GUEST_SESSION_ID } from './session.js';
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
@@ -32,6 +33,8 @@ import './styles.css';
 function App() {
   const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : 'home');
   const [placeBackView, setPlaceBackView] = useState('explore');
+  const [selectedPlaceId, setSelectedPlaceId] = useState(null);
+  const [selectedPlacePreview, setSelectedPlacePreview] = useState(null);
   const [feedInitialMode, setFeedInitialMode] = useState('feed');
   const [exploreFilter, setExploreFilter] = useState('All');
   const [builderData, setBuilderData] = useState({});
@@ -73,7 +76,7 @@ function App() {
 
   const journeyIdentity = (user = currentUser) => (user ? { authenticated: true } : { sessionId: GUEST_SESSION_ID });
 
-  const loadJourneySummaries = async (user = currentUser) => {
+  const loadJourneySummaries = async (user = currentUser, { throwOnError = false } = {}) => {
     setJourneysStatus('loading');
     setJourneysError('');
     try {
@@ -85,6 +88,7 @@ function App() {
     } catch (error) {
       setJourneysError(error.message || 'Could not load journeys.');
       setJourneysStatus('error');
+      if (throwOnError) throw error;
       return [];
     }
   };
@@ -194,14 +198,110 @@ function App() {
     window.history.replaceState(null, '', window.location.pathname);
     setView('home');
   };
-  const openPlaceDetail = (backView = 'explore') => {
+  const openPlaceDetail = (placeOrId, backView = 'explore', preview = null) => {
+    const place = placeOrId && typeof placeOrId === 'object' ? placeOrId : preview;
+    const identifier = typeof placeOrId === 'string'
+      ? placeOrId
+      : place?.placeId || place?.id || place?.slug;
+    if (!identifier) return;
+    setSelectedPlaceId(String(identifier));
+    setSelectedPlacePreview(place);
     setPlaceBackView(backView);
     setView('place-detail');
+  };
+  const closePlaceDetail = () => {
+    setSelectedPlaceId(null);
+    setSelectedPlacePreview(null);
+    setView(placeBackView);
   };
   const startBuilder = (preset = {}) => {
     setBuilderData(preset);
     setBuilderError('');
     setView('builder-1');
+  };
+  const journeyCandidates = (summaries = journeySummaries) => {
+    const candidates = new Map();
+    for (const journey of summaries) {
+      if (journey.status === 'active' || journey.status === 'planned') candidates.set(String(journey.id), journey);
+    }
+    const currentJourneyIsListed = !summaries || summaries.some(journey => String(journey.id) === String(currentJourney?.id));
+    if (currentJourneyIsListed && currentJourney?.id && (currentJourney.status === 'active' || currentJourney.status === 'planned')) {
+      candidates.set(String(currentJourney.id), {
+        id: currentJourney.id,
+        title: currentJourney.title || currentJourney.orderedStops?.[0]?.name?.en || 'Current journey',
+        status: currentJourney.status,
+        stopsCount: currentJourney.orderedStops?.length || 0,
+        completedStopsCount: processedStopsCount(currentJourney),
+      });
+    }
+    return [...candidates.values()];
+  };
+  const resolvePlaceId = async place => {
+    const candidate = place?.placeId || place?.id;
+    if (/^[a-f\d]{24}$/i.test(String(candidate || ''))) return String(candidate);
+    const response = await getPlace(place?.slug || candidate);
+    const resolvedId = response.data?.id;
+    if (!/^[a-f\d]{24}$/i.test(String(resolvedId || ''))) {
+      const error = new Error('This place is not available yet.');
+      error.code = 'PLACE_NOT_FOUND';
+      throw error;
+    }
+    return String(resolvedId);
+  };
+  const addPlaceToJourney = async (place, journeyId = null) => {
+    const summaries = await loadJourneySummaries(currentUser, { throwOnError: true });
+    const candidates = journeyCandidates(summaries);
+    if (currentJourney?.id && !summaries.some(item => String(item.id) === String(currentJourney.id))) setCurrentJourney(null);
+    if (!journeyId && candidates.length > 1) return { requiresSelection: true, journeys: candidates };
+    if (!journeyId && candidates.length === 0) return { requiresCreate: true };
+    const selected = candidates.find(journey => String(journey.id) === String(journeyId || candidates[0].id));
+    if (!selected?.id) {
+      const error = new Error('This journey cannot be modified.');
+      error.code = 'JOURNEY_NOT_MODIFIABLE';
+      throw error;
+    }
+    const placeId = await resolvePlaceId(place);
+    try {
+      const response = await addJourneyStop(selected.id, placeId, journeyIdentity());
+      const result = response?.data?.journey ? response.data : response;
+      if (!result?.journey) throw new Error('The journey was not updated. Please try again.');
+      setCurrentJourney(result.journey);
+      await loadJourneySummaries();
+      return result;
+    } catch (error) {
+      if (error?.code === 'JOURNEY_NOT_FOUND') {
+        const refreshed = await loadJourneySummaries(currentUser, { throwOnError: true });
+        const refreshedCandidates = journeyCandidates(refreshed);
+        if (!refreshedCandidates.length) {
+          setCurrentJourney(null);
+          return { requiresCreate: true };
+        }
+        if (refreshedCandidates.length > 1) return { requiresSelection: true, journeys: refreshedCandidates };
+      }
+      throw error;
+    }
+  };
+  const openCuratedJourney = async (curatedJourney) => {
+    const template = curatedJourney?.template || {};
+    setJourneysError('');
+    try {
+      const response = await saveJourney({
+        ...template,
+        selectedDate: new Date().toISOString().slice(0, 10),
+        datasetVersion: 'real-v1',
+        budgetMinor: 5000,
+        preferredLanguage: 'ar',
+        accessibilityRequirements: [],
+        pace: 'balanced',
+        sessionId: currentUser ? undefined : GUEST_SESSION_ID,
+      });
+      setCurrentJourney({ ...response.data, curatedSlug: curatedJourney?.slug || null, title: curatedJourney?.title || null });
+      await loadJourneySummaries();
+      setView('overview');
+    } catch (error) {
+      setJourneysError(error.message || 'Could not open the selected journey.');
+      setView('journey');
+    }
   };
   const updateBuilder = (patch) => setBuilderData((current) => ({ ...current, ...patch }));
   const createJourneyFromBuilder = async (patch = {}) => {
@@ -538,25 +638,57 @@ function App() {
       <FeedScreen
         currentUser={currentUser}
         currentJourney={currentJourney}
+        journeySummaries={journeySummaries}
         initialMode={feedInitialMode}
         exploreFilter={exploreFilter}
         openUpload={openFeedUpload}
         onUploadOpenHandled={() => setOpenFeedUpload(false)}
         onRequireAuth={() => setView('profile')}
-        onViewPlace={() => {
+        onViewPlace={(place) => {
           setFeedInitialMode('explore');
-          openPlaceDetail('feed');
+          openPlaceDetail(place, 'feed');
         }}
+        onAddPlace={addPlaceToJourney}
+        onCreateJourney={() => startBuilder()}
+        onViewJourney={() => setView('journey')}
       />
     );
   }
 
   if (view === 'explore') {
-    return renderShell(<ExploreScreen onViewPlace={() => openPlaceDetail('explore')} initialFilter={exploreFilter} />);
+    return renderShell(
+      <ExploreScreen
+        currentJourney={currentJourney}
+        onViewPlace={(place) => openPlaceDetail(place, 'explore')}
+        onAddPlace={addPlaceToJourney}
+        onCreateJourney={() => startBuilder()}
+        onViewJourney={() => setView('journey')}
+        initialFilter={exploreFilter}
+      />
+    );
   }
 
   if (view === 'place-detail') {
-    return renderShell(<PlaceDetail onBack={() => setView(placeBackView)} />);
+    return renderShell(
+      <PlaceDetail
+        key={selectedPlaceId || 'missing-place'}
+        placeId={selectedPlaceId}
+        initialPlace={selectedPlacePreview}
+        onBack={closePlaceDetail}
+        onNavigate={(place) => {
+          const target = currentJourney?.orderedStops?.find(stop => (
+            String(stop.placeId) === String(place?.id) || stop.slug === place?.slug
+          ));
+          if (!target) {
+            setView('journey');
+            return;
+          }
+          setNavigationTargetId(target.placeId);
+          setAutoNavigate(true);
+          setView('active-journey');
+        }}
+      />
+    );
   }
 
   if (view === 'states') {
@@ -568,9 +700,9 @@ function App() {
       currentJourney={currentJourney}
       onNavigate={goTab}
       onStartBuilder={() => startBuilder()}
-      onViewPlace={() => openPlaceDetail('home')}
+      onViewPlace={(placeId, preview) => openPlaceDetail(placeId, 'home', preview)}
       onExploreTheme={(filter) => openFeedExplore(filter)}
-      onOpenJourneyTemplate={startBuilder}
+      onOpenJourneyTemplate={openCuratedJourney}
     />
   );
 }

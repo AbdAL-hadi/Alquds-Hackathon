@@ -22,11 +22,25 @@ test('places list rejects unknown and repeated filters', async () => {
   await request(app).get('/api/places?interest=walking&interest=history').expect(400, expected);
 });
 
-test('place details reject malformed ids', async () => {
+test('place details reject malformed ids and slugs', async () => {
   const app = createApp({ isDatabaseReady: async () => true, placeRepository: unusedRepository });
-  await request(app).get('/api/places/not-an-object-id').expect(400, {
-    error: { code: 'INVALID_PLACE_ID', message: 'Invalid place id' },
+  await request(app).get('/api/places/not_an_object_id').expect(400, {
+    error: { code: 'INVALID_PLACE_ID', message: 'Invalid place id or slug' },
   });
+});
+
+test('place details accept a stable slug and pass it to the repository', async () => {
+  let requestedIdentifier = null;
+  const repository = {
+    async listPublished() { return { data: [], meta: { count: 0 } }; },
+    async findPublishedByIdentifier(identifier) {
+      requestedIdentifier = identifier;
+      return { data: { id: 'place-id', slug: identifier, name: { ar: 'مكان', en: 'Place' }, sources: [] } };
+    },
+  };
+  const app = createApp({ isDatabaseReady: async () => true, placeRepository: repository });
+  await request(app).get('/api/places/via-dolorosa-jerusalem').expect(200);
+  assert.equal(requestedIdentifier, 'via-dolorosa-jerusalem');
 });
 
 test('duplicate key failures use the common safe error response', async () => {

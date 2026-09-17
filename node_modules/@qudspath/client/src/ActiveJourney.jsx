@@ -186,10 +186,10 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
       <div className="active-card-wrap">
         <article className="active-card">
           <p className="active-kicker">Next stop</p>
-          <h2>{localizedValue(nextStop?.name, 'en') || 'Souq Al-Qattanin'}</h2>
+          <h2>{localizedValue(nextStop?.name, 'en') || 'No current stop'}</h2>
 
           <div className="active-distance">
-            <strong>{routeMinutes || nextStop?.travelFromPreviousMinutesEstimate || 8}</strong><span>min</span><em /> <b>{routeDistance ? `${routeDistance} m` : stopDistance ? `${Math.round(stopDistance)} m` : 'Estimated'}</b>
+            <strong>{routeMinutes || nextStop?.travelFromPreviousMinutesEstimate || '—'}</strong><span>min</span><em /> <b>{routeDistance ? `${routeDistance} m` : stopDistance ? `${Math.round(stopDistance)} m` : 'Estimated'}</b>
           </div>
           {currentPosition?.accuracyMeters && <p className="location-note">GPS accuracy: {currentPosition.accuracyMeters} m.</p>}
           {locationError && <p className="location-note location-note--error">{locationError}</p>}

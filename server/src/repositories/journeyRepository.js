@@ -4,6 +4,73 @@ function id(value) {
   return value == null ? null : String(value);
 }
 
+const DEFAULT_TRAVEL_MINUTES = 10;
+const PACE_MULTIPLIER = Object.freeze({ relaxed: 1.25, balanced: 1, intensive: 0.8 });
+
+function plain(value) {
+  return value?.toObject ? value.toObject() : value;
+}
+
+function pointPair(point) {
+  return Array.isArray(point?.coordinates)
+    && point.coordinates.length === 2
+    && point.coordinates.every(Number.isFinite)
+    ? point.coordinates
+    : null;
+}
+
+function haversineMeters(from, to) {
+  if (!from || !to) return 0;
+  const earthRadius = 6371000;
+  const radians = value => value * Math.PI / 180;
+  const latitudeDelta = radians(to[1] - from[1]);
+  const longitudeDelta = radians(to[0] - from[0]);
+  const latitudeOne = radians(from[1]);
+  const latitudeTwo = radians(to[1]);
+  const arc = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(latitudeOne) * Math.cos(latitudeTwo) * Math.sin(longitudeDelta / 2) ** 2;
+  return earthRadius * 2 * Math.atan2(Math.sqrt(arc), Math.sqrt(1 - arc));
+}
+
+function fallbackGeometry(journey, stops) {
+  const coordinates = [
+    pointPair(journey.startCoordinates),
+    ...stops.map(stop => pointPair(stop.location)),
+    pointPair(journey.destinationCoordinates),
+  ].filter(Boolean);
+  const uniqueCoordinates = coordinates.filter((coordinate, index) => (
+    index === 0 || coordinate[0] !== coordinates[index - 1][0] || coordinate[1] !== coordinates[index - 1][1]
+  ));
+  return uniqueCoordinates.length >= 2 ? { type: 'LineString', coordinates: uniqueCoordinates } : null;
+}
+
+function fallbackDistance(geometry) {
+  return geometry?.coordinates?.reduce((total, coordinate, index, coordinates) => (
+    index ? total + haversineMeters(coordinates[index - 1], coordinate) : total
+  ), 0) || null;
+}
+
+function stopFromPlace(place, pace) {
+  const visitMinutes = Math.max(5, Math.ceil((place.visitMinutes || 15) * (PACE_MULTIPLIER[pace] || 1)));
+  return {
+    placeId: place._id,
+    slug: place.slug,
+    name: place.name,
+    description: place.description || null,
+    detailedDescription: place.detailedDescription || null,
+    location: place.location || null,
+    category: place.category,
+    interests: place.interests || [],
+    visitMinutesEstimate: visitMinutes,
+    travelFromPreviousMinutesEstimate: DEFAULT_TRAVEL_MINUTES,
+    costMinorEstimate: Number.isInteger(place.costMinor) ? place.costMinor : null,
+    estimateNotes: [
+      'Visit duration is an estimate.',
+      ...(Number.isInteger(place.costMinor) ? [] : ['Cost is unknown and counted as 0 in the estimate.']),
+    ],
+  };
+}
+
 function ownershipFilter(identity) {
   if (identity?.userId) return { userId: id(identity.userId) };
   if (identity?.sessionId) return { sessionId: identity.sessionId };
@@ -44,6 +111,7 @@ function presentJourney(journey) {
     pace: journey.pace,
     datasetVersion: journey.datasetVersion || null,
     selectedPlaces: journey.selectedPlaces?.map(id) || [],
+    revision: journey.revision || 1,
     orderedStops: journey.orderedStops?.map(stop => ({
       placeId: id(stop.placeId),
       slug: stop.slug,
@@ -207,6 +275,7 @@ export function presentJourneyPreview(plan) {
     pace: plan.preferences.pace,
     selectedPlaces: plan.selectedPlaces,
     orderedStops: plan.orderedStops,
+    revision: 1,
     estimatedTotalDurationMinutes: plan.estimatedTotalDurationMinutes,
     estimatedWalkingTravelMinutes: plan.estimatedWalkingTravelMinutes,
     distanceMeters: plan.distanceMeters,
@@ -267,6 +336,90 @@ export function createJourneyRepository(models) {
     journey.status = status;
     await journey.save();
     return buildGuide(journey.toObject());
+  }
+
+  async function buildRouteLookup(stops) {
+    if (!RouteNode?.find || !RouteEdge?.find) return new Map();
+    const placeIds = stops.map(stop => stop.placeId).filter(Boolean);
+    const nodes = await RouteNode.find({ placeId: { $in: placeIds } }).select('_id placeId').lean();
+    if (!nodes.length) return new Map();
+    const nodeIds = nodes.map(node => node._id);
+    const nodeToPlace = new Map(nodes.map(node => [id(node._id), id(node.placeId)]));
+    const edges = await RouteEdge.find({
+      fromNodeId: { $in: nodeIds },
+      toNodeId: { $in: nodeIds },
+      archived: { $ne: true },
+    }).select('fromNodeId toNodeId walkMinutes').lean();
+    const lookup = new Map();
+    for (const edge of edges) {
+      const from = nodeToPlace.get(id(edge.fromNodeId));
+      const to = nodeToPlace.get(id(edge.toNodeId));
+      if (!from || !to || !Number.isInteger(edge.walkMinutes)) continue;
+      lookup.set(`${from}->${to}`, edge.walkMinutes);
+      lookup.set(`${to}->${from}`, edge.walkMinutes);
+    }
+    return lookup;
+  }
+
+  async function recalculateRoute(journey, stops, routeService) {
+    const routeLookup = await buildRouteLookup(stops);
+    let walkingMinutes = 0;
+    let costMinor = 0;
+    const recalculatedStops = stops.map((stop, index) => {
+      const current = plain(stop);
+      const previous = stops[index - 1];
+      const key = previous ? `${id(previous.placeId)}->${id(current.placeId)}` : null;
+      const knownTravel = key ? routeLookup.get(key) : null;
+      const travel = index === 0
+        ? (pointPair(journey.startCoordinates) && Number.isInteger(current.travelFromPreviousMinutesEstimate) ? current.travelFromPreviousMinutesEstimate : 0)
+        : (Number.isInteger(knownTravel) ? knownTravel : (Number.isInteger(current.travelFromPreviousMinutesEstimate) ? current.travelFromPreviousMinutesEstimate : DEFAULT_TRAVEL_MINUTES));
+      walkingMinutes += travel;
+      costMinor += Number.isInteger(current.costMinorEstimate) ? current.costMinorEstimate : 0;
+      return { ...current, travelFromPreviousMinutesEstimate: travel };
+    });
+    const visitMinutes = recalculatedStops.reduce((total, stop) => total + (Number.isInteger(stop.visitMinutesEstimate) ? stop.visitMinutesEstimate : 0), 0);
+    const geometry = fallbackGeometry(journey, recalculatedStops);
+    const fallback = {
+      estimatedWalkingTravelMinutes: walkingMinutes,
+      estimatedTotalDurationMinutes: visitMinutes + walkingMinutes,
+      distanceMeters: fallbackDistance(geometry),
+      durationSeconds: walkingMinutes * 60,
+      geometry,
+      routeSource: 'static-estimate',
+      routeUpdatedAt: new Date(),
+      estimatesAreApproximate: true,
+      warnings: [...new Set([...(journey.warnings || []), 'Live route unavailable; showing an estimated route.'])],
+    };
+
+    const start = pointPair(journey.startCoordinates);
+    const stopPairs = recalculatedStops.map(stop => pointPair(stop.location)).filter(Boolean);
+    const destination = pointPair(journey.destinationCoordinates) || stopPairs.at(-1);
+    if (!start || !destination || !stopPairs.length || !routeService?.getDirections) return { stops: recalculatedStops, costMinor, ...fallback };
+
+    try {
+      const liveRoute = await routeService.getDirections({
+        start,
+        end: destination,
+        waypoints: pointPair(journey.destinationCoordinates) ? stopPairs : stopPairs.slice(0, -1),
+        profile: 'foot-walking',
+      });
+      const liveTravelMinutes = Math.max(0, Math.round(liveRoute.durationSeconds / 60));
+      return {
+        stops: recalculatedStops,
+        costMinor,
+        estimatedWalkingTravelMinutes: liveTravelMinutes,
+        estimatedTotalDurationMinutes: visitMinutes + liveTravelMinutes,
+        distanceMeters: Math.round(liveRoute.distanceMeters),
+        durationSeconds: Math.round(liveRoute.durationSeconds),
+        geometry: liveRoute.geometry,
+        routeSource: liveRoute.source,
+        routeUpdatedAt: new Date(),
+        estimatesAreApproximate: false,
+        warnings: journey.warnings || [],
+      };
+    } catch {
+      return { stops: recalculatedStops, costMinor, ...fallback };
+    }
   }
 
   return Object.freeze({
@@ -349,6 +502,37 @@ export function createJourneyRepository(models) {
       const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity)).lean();
       return journey ? { data: presentJourney(journey) } : null;
     },
+    async addPlaceToJourney(journeyId, placeId, identity, routeService) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
+      if (!journey) return { error: 'NOT_FOUND' };
+      if (journey.status === 'archived') return { error: 'ARCHIVED' };
+      if (journey.status === 'completed') return { error: 'COMPLETED' };
+
+      const existingStops = (journey.orderedStops || []).map(plain);
+      const placeKey = id(placeId);
+      const place = await Place.findOne({ _id: placeId, published: true, archived: { $ne: true } }).lean();
+      if (!place) return { error: 'PLACE_NOT_FOUND' };
+      if (existingStops.some(stop => id(stop.placeId) === placeKey)) {
+        return { journey: presentJourney(journey.toObject()), added: false, alreadyAdded: true };
+      }
+
+      const route = await recalculateRoute(journey, [...existingStops, stopFromPlace(place, journey.pace)], routeService);
+      journey.selectedPlaces = route.stops.map(stop => stop.placeId);
+      journey.orderedStops = route.stops;
+      journey.estimatedWalkingTravelMinutes = route.estimatedWalkingTravelMinutes;
+      journey.estimatedTotalDurationMinutes = route.estimatedTotalDurationMinutes;
+      journey.distanceMeters = route.distanceMeters;
+      journey.durationSeconds = route.durationSeconds;
+      journey.geometry = route.geometry;
+      journey.routeSource = route.routeSource;
+      journey.routeUpdatedAt = route.routeUpdatedAt;
+      journey.estimatedCostMinor = route.costMinor;
+      journey.warnings = route.warnings;
+      journey.estimatesAreApproximate = route.estimatesAreApproximate;
+      journey.revision = (journey.revision || 1) + 1;
+      await journey.save();
+      return { journey: presentJourney(journey.toObject()), added: true, alreadyAdded: false };
+    },
     async listForIdentity({ userId, sessionId } = {}) {
       const query = {};
       if (userId) query.userId = userId;
@@ -369,6 +553,7 @@ export function createJourneyRepository(models) {
       const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
       if (!journey) return { error: 'NOT_FOUND' };
       if (journey.status === 'archived') return { error: 'ARCHIVED' };
+      if (!journey.orderedStops?.length) return { error: 'EMPTY' };
       const now = new Date();
       const progress = {
         ...presentProgress(journey.progress),

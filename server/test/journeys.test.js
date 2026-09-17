@@ -198,6 +198,28 @@ test('POST /api/journeys saves and GET /api/journeys/:id reads a saved journey',
   assert.equal('orderedStops' in listed.body.data[0], false);
 });
 
+test('POST /api/journeys/:id/stops validates a real place id and returns the canonical add result', async () => {
+  const calls = [];
+  const placeId = '000000000000000000000002';
+  const app = createApp({
+    isDatabaseReady: async () => true,
+    journeyRepository: {
+      async addPlaceToJourney(...args) {
+        calls.push(args);
+        return { journey: { id: 'journey-1', orderedStops: [{ placeId }] }, added: true, alreadyAdded: false };
+      },
+    },
+  });
+  const response = await request(app).post('/api/journeys/111111111111111111111111/stops').send({ placeId }).expect(200);
+  assert.equal(response.body.journey.orderedStops[0].placeId, placeId);
+  assert.equal(response.body.added, true);
+  assert.equal(calls[0][0], '111111111111111111111111');
+  assert.equal(calls[0][1], placeId);
+  await request(app).post('/api/journeys/111111111111111111111111/stops').send({ placeId: 'via-dolorosa-jerusalem' }).expect(400, {
+    error: { code: 'INVALID_PLACE_ID', message: 'A real place id is required' },
+  });
+});
+
 test('GET /api/journeys lists journeys by userId and sessionId', async () => {
   const repo = repository();
   const app = createApp({ isDatabaseReady: async () => true, journeyRepository: repo });

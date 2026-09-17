@@ -3,48 +3,6 @@ import RouteMap from './components/RouteMap.jsx';
 import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
 import { localizedValue } from './services/text.js';
 
-const STOPS = [
-  {
-    num: 1,
-    name: 'Damascus Gate',
-    sub: 'Northern entrance - Ottoman-era walls',
-    visitTime: '12 min',
-    why: 'One of the most dramatic entrances to the Old City. Built in 1542, it opens directly onto the busy Arab market street.',
-    walk: ['7 min walk', 'Mostly level', 'Rest seating nearby'],
-  },
-  {
-    num: 2,
-    name: 'Old City Market',
-    sub: 'Khan el-Zeit - Al-Wad Street',
-    visitTime: '20 min',
-    why: 'The covered market connects the main quarters on foot. Early morning light through the stone arches is worth pausing for.',
-    walk: ['5 min walk', 'Slight incline', 'Some uneven stones'],
-  },
-  {
-    num: 3,
-    name: 'Souq Al-Qattanin',
-    sub: 'Muslim Quarter - Cotton Merchants Market',
-    visitTime: '20 min',
-    why: 'A covered Mamluk-era market with one of the Old City’s most memorable stone entrances.',
-    walk: ['8 min walk', 'Slight incline', 'Rest point nearby'],
-  },
-  {
-    num: 4,
-    name: 'Haram al-Sharif Viewpoint',
-    sub: 'Noble Sanctuary - elevated terrace',
-    visitTime: '25 min',
-    why: 'This viewpoint offers a clear view of the Dome of the Rock and Al-Aqsa Mosque without requiring a long route.',
-    walk: ['9 min walk', 'Moderate incline', 'Alternative flat route available'],
-  },
-  {
-    num: 5,
-    name: 'Via Dolorosa',
-    sub: 'Stations I-V - Christian Quarter',
-    visitTime: '18 min',
-    why: 'A short walk through the first stations is meditative regardless of faith: narrow lanes, sound, and light make it distinct.',
-  },
-];
-
 const ADJUST_OPTIONS = [
   'Make it shorter',
   'Less walking',
@@ -60,12 +18,8 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [selectedAdjustment, setSelectedAdjustment] = useState(ADJUST_OPTIONS[0]);
   const [extraMinutes, setExtraMinutes] = useState(30);
-  const stops = journey?.orderedStops?.length ? journey.orderedStops : STOPS.map((stop) => ({
-    placeId: String(stop.num),
-    slug: stop.name,
-    name: { en: stop.name },
-    visitMinutesEstimate: Number.parseInt(stop.visitTime, 10) || 0,
-  }));
+  const stops = Array.isArray(journey?.orderedStops) ? journey.orderedStops : [];
+  const fallbackGeometry = journey?.fallbackGeometry || buildFallbackGeometry(stops);
   const totalDistance = journey?.distanceMeters ? `${(journey.distanceMeters / 1000).toFixed(1)} km` : 'Estimated';
   const totalDuration = journey?.estimatedTotalDurationMinutes ? `${journey.estimatedTotalDurationMinutes} min` : '2 hr 45 min';
 
@@ -76,7 +30,16 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
           <BackIcon />
           Routes
         </button>
-        {journey ? <RouteMap geometry={journey.geometry} stops={journey.orderedStops} progress={journey.progress} className="overview-leaflet" onExplorePlace={setSelectedPlace} /> : <JerusalemMap />}
+        <RouteMap
+          geometry={journey?.geometry}
+          fallbackGeometry={fallbackGeometry}
+          routeSource={journey?.routeSource}
+          stops={stops}
+          progress={journey?.progress}
+          showLegend
+          className="overview-leaflet"
+          onExplorePlace={setSelectedPlace}
+        />
         <article className="overview-title-card">
           <p>Your route</p>
           <h1 id="overview-title">{localizedValue(journey?.orderedStops?.[0]?.name, 'en') || 'Old City'}<br /><span>Circuit</span></h1>
@@ -102,7 +65,7 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
 
         <p className="overview-section-label">Journey timeline</p>
         <div className="timeline">
-          {stops.map((stop, index) => (
+          {stops.length ? stops.map((stop, index) => (
             <TimelineStop
               key={stop.placeId || stop.num}
               stop={normalizeStop(stop, index)}
@@ -110,7 +73,7 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
               isOpen={openStop === (stop.placeId || stop.num)}
               onToggle={() => setOpenStop(openStop === (stop.placeId || stop.num) ? null : (stop.placeId || stop.num))}
             />
-          ))}
+          )) : <p className="overview-empty-state">No stops are available for this journey yet.</p>}
         </div>
       </div>
 
@@ -232,36 +195,11 @@ function TimelineStop({ stop, isLast, isOpen, onToggle }) {
   );
 }
 
-function JerusalemMap() {
-  return (
-    <div className="overview-map" aria-hidden="true">
-      <svg width="100%" height="210" viewBox="0 0 280 210" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <pattern id="overview-grid" width="18" height="18" patternUnits="userSpaceOnUse">
-            <path d="M18 0 L0 0 0 18" fill="none" stroke="rgba(184,138,68,.09)" strokeWidth=".5" />
-          </pattern>
-        </defs>
-        <rect width="280" height="210" fill="url(#overview-grid)" />
-        <g stroke="#c8b99a" strokeWidth="4" fill="none" strokeLinecap="round">
-          <path d="M0 52 Q44 48 88 52 Q140 58 200 44" />
-          <path d="M0 95 Q60 88 118 95 Q170 100 280 90" />
-          <path d="M20 140 Q75 132 130 162 Q175 185 260 178" />
-          <path d="M60 10 Q72 55 68 100 Q64 145 72 200" />
-          <path d="M140 5 Q148 60 142 118 Q136 165 142 205" />
-          <path d="M210 15 Q218 65 214 120 Q208 165 215 205" />
-        </g>
-        <path d="M88 52 Q79 73 118 95 Q163 106 160 118 Q121 140 130 162" fill="none" stroke="#b88a44" strokeWidth="2.5" strokeLinecap="round" />
-        {[[88, 52], [118, 95], [156, 104], [160, 128], [130, 162]].map(([cx, cy], index) => (
-          <g key={`${cx}-${cy}`}>
-            <circle cx={cx} cy={cy} r="11" fill="#153b32" stroke="#b88a44" strokeWidth="1.5" />
-            <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fontSize="8" fontWeight="800" fill="#b88a44">
-              {String(index + 1).padStart(2, '0')}
-            </text>
-          </g>
-        ))}
-      </svg>
-    </div>
-  );
+function buildFallbackGeometry(stops) {
+  const coordinates = stops
+    .map(stop => stop.location?.coordinates)
+    .filter(coordinates => Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isFinite));
+  return coordinates.length >= 2 ? { type: 'LineString', coordinates } : null;
 }
 
 function BackIcon() {

@@ -1,6 +1,6 @@
 import { DEMO_DATASET_VERSION } from '../models/constants.js';
 
-const placeFields = '_id slug name description detailedDescription location category interests visitMinutes costMinor currency openingHours timezone isLocal wheelchairFriendly stepFree accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
+const placeFields = '_id slug name description detailedDescription imageUrl audioGuide location category interests visitMinutes costMinor currency openingHours timezone isLocal wheelchairFriendly stepFree accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
 const contentFields = '_id placeId language shortText detailedText facts contentType revision reviewedAt dataMode';
 const sourceFields = '_id key title publisher url reference accessedAt license permission dataMode';
 
@@ -15,6 +15,8 @@ export function presentPlace(place) {
     name: place.name,
     description: place.description,
     detailedDescription: place.detailedDescription || null,
+    imageUrl: place.imageUrl || null,
+    audioGuide: place.audioGuide || null,
     location: place.location,
     category: place.category,
     interests: place.interests,
@@ -49,9 +51,11 @@ export function createPlaceRepository(models) {
         meta: { count: places.length, datasetVersion: versions.length === 1 ? versions[0] : DEMO_DATASET_VERSION },
       };
     },
-    async findPublishedById(placeId) {
-      const place = await Place.findOne({ _id: placeId, published: true, archived: { $ne: true } }).select(`${placeFields} operationalSourceId`).lean();
+    async findPublishedByIdentifier(identifier) {
+      const lookup = /^[a-f\d]{24}$/i.test(identifier) ? { _id: identifier } : { slug: identifier };
+      const place = await Place.findOne({ ...lookup, published: true, archived: { $ne: true } }).select(`${placeFields} operationalSourceId`).lean();
       if (!place) return null;
+      const placeId = place._id;
       const contents = await Content.find({ placeId, published: true }).select(contentFields).sort({ language: 1, revision: -1 }).lean();
       const sourceIds = new Set(place.operationalSourceId ? [id(place.operationalSourceId)] : []);
       for (const content of contents) for (const fact of content.facts) for (const sourceId of fact.sourceIds) sourceIds.add(id(sourceId));
@@ -75,6 +79,9 @@ export function createPlaceRepository(models) {
           })),
         },
       };
+    },
+    async findPublishedById(placeId) {
+      return this.findPublishedByIdentifier(placeId);
     },
   });
 }

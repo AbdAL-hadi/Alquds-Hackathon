@@ -1,123 +1,180 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import RouteMap from './components/RouteMap.jsx';
+import { loadPlaceDetails } from './services/placeDetails.js';
+import { decodeLegacyUnicode, localizedValue } from './services/text.js';
 
-const SOURCES = [
-  ['UNESCO World Heritage Documentation', 'Historical record for the Old City of Jerusalem.', true],
-  ['Riwaq Centre for Architectural Conservation', 'Survey of Mamluk structures in the Muslim Quarter.', true],
-  ['Islamic Arts Museum Malaysia', 'Catalogue note on the Cotton Market and adjacent structures.', false],
-];
+const AR_ERROR = '\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u062a\u0641\u0627\u0635\u064a\u0644 \u0647\u0630\u0627 \u0627\u0644\u0645\u0643\u0627\u0646';
+const AR_LOADING = '\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u062a\u0641\u0627\u0635\u064a\u0644 \u0627\u0644\u0645\u0643\u0627\u0646...';
+const AR_EMPTY = '\u0644\u0627 \u062a\u062a\u0648\u0641\u0631 \u062a\u0641\u0627\u0635\u064a\u0644 \u0644\u0647\u0630\u0627 \u0627\u0644\u0645\u0643\u0627\u0646.';
+const AR_RETRY = '\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629';
+const DETAILS_NOT_AVAILABLE = 'Details not available yet.';
 
-export default function PlaceDetail({ onBack }) {
+export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJourney, onNavigate }) {
+  const [request, setRequest] = useState(() => ({ status: placeId ? 'loading' : 'empty', place: null }));
+  const [retryToken, setRetryToken] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [listening, setListening] = useState(false);
   const [addState, setAddState] = useState('idle');
   const [accessOpen, setAccessOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
 
+  useEffect(() => {
+    let disposed = false;
+    if (!placeId) {
+      setRequest({ status: 'empty', place: null });
+      return () => { disposed = true; };
+    }
+    setRequest({ status: 'loading', place: null });
+    loadPlaceDetails(placeId)
+      .then(place => {
+        if (!disposed) setRequest(place ? { status: 'success', place } : { status: 'empty', place: null });
+      })
+      .catch(error => {
+        if (!disposed && error?.name !== 'AbortError') {
+          setRequest({ status: error?.status === 404 ? 'empty' : 'error', place: null });
+        }
+      });
+    return () => { disposed = true; };
+  }, [placeId, retryToken]);
+
+  const place = request.place;
+  const arabicContent = place?.content?.find(content => content.language === 'ar');
+  const englishContent = place?.content?.find(content => content.language === 'en');
+  const shortDescription = localizedValue(place?.description, 'ar') || decodeLegacyUnicode(arabicContent?.shortText) || '';
+  const detailedDescription = localizedValue(place?.detailedDescription, 'ar') || decodeLegacyUnicode(arabicContent?.detailedText) || shortDescription;
+  const whyVisit = localizedValue(place?.localTip, 'ar') || shortDescription;
+  const nearbyTime = initialPlace?.distance || initialPlace?.duration || '';
+  const sources = Array.isArray(place?.sources) ? place.sources : [];
+  const audio = place?.audioGuide && typeof place.audioGuide === 'object' ? place.audioGuide : null;
+  const mapStop = useMemo(() => place ? [{
+    placeId: place.id,
+    slug: place.slug,
+    name: place.name,
+    description: place.description,
+    location: place.location,
+    category: place.category,
+  }] : [], [place]);
+
   return (
     <section className="place-detail" aria-labelledby="place-title">
-      <header className="place-hero">
-        <img src="https://images.unsplash.com/photo-1653323749130-bbd89deb2e94?w=900&h=680&fit=crop&crop=center&auto=format" alt="Souq Al-Qattanin covered market" />
-        <button type="button" className="place-back pressable" onClick={onBack} aria-label="Back to explore">
-          <BackIcon />
-        </button>
-        <span>Markets</span>
-        <div>
-          <h1 id="place-title">Souq Al-Qattanin</h1>
-          <p><MetaIcon />20 min visit <MetaIcon />Free entry <MetaIcon />7 min from Damascus Gate</p>
-        </div>
-      </header>
-
-      <div className="place-body">
-        <Section label="Why visit">
-          <p>One of the best-preserved medieval markets in the Old City. The carved stone entrance and vaulted ceiling are among the finest examples of Mamluk craftsmanship in Jerusalem.</p>
-        </Section>
-
-        <Section label="Story">
-          <p className={expanded ? 'place-story place-story--open' : 'place-story'}>
-            Built around 1336 CE under the Mamluk sultan al-Nasir Muhammad ibn Qalawun, Souq Al-Qattanin — meaning “market of the cotton merchants” — once supplied the textile trade of the eastern Mediterranean. Its covered hall connects the western city to the Cotton Gate, making it one of the few markets that leads directly toward the Noble Sanctuary.
-          </p>
-          <button type="button" className="place-text-button pressable" onClick={() => setExpanded(!expanded)}>
-            {expanded ? 'Show less' : 'Read full story'}
-          </button>
-        </Section>
-
-        <button type="button" className="place-audio pressable" onClick={() => setListening(!listening)}>
-          <span>{listening ? <PauseIcon /> : <PlayIcon />}</span>
-          <div><strong>Listen · Audio guide</strong><i><b style={{ width: listening ? '48%' : '0%' }} /></i></div>
-          <em>{listening ? '0:38' : '0:00'} / 1:20</em>
-        </button>
-
-        <Section label="Accessibility">
-          <button type="button" className="access-card pressable" onClick={() => setAccessOpen(true)} aria-expanded={accessOpen}>
-            <p><strong>Cobblestone</strong><strong>No stairs</strong><strong>Mild gradient</strong></p>
-            <span>Partially verified <ChevronIcon open={accessOpen} /></span>
-          </button>
-        </Section>
-
-        <Section label="Sources">
-          <div className="place-source-list">
-            {SOURCES.map(([name, desc, verified]) => (
-              <p key={name}>
-                <BookIcon />
-                <span>{name}<small>{desc}</small></span>
-                {verified && <em>Verified</em>}
-              </p>
-            ))}
-          </div>
-        </Section>
-      </div>
-
-      <footer className="place-footer">
-        {addState === 'confirm' && <p>Adds approximately 18 minutes to your current journey.</p>}
-        <div>
-          <button
-            type="button"
-            className={addState === 'added' ? 'builder-continue builder-continue--success pressable' : 'builder-continue builder-continue--final pressable'}
-            onClick={() => setAddState(addState === 'idle' ? 'confirm' : 'added')}
-          >
-            {addState === 'idle' && 'Add to current journey'}
-            {addState === 'confirm' && 'Confirm — add stop'}
-            {addState === 'added' && 'Added to journey'}
-          </button>
-          <button type="button" className="place-map-button pressable" onClick={() => setMapOpen(true)} aria-label="View on map">
-            <MapPinIcon />
-          </button>
-        </div>
-      </footer>
-
-      {mapOpen && (
-        <div className="sheet-layer">
-          <button className="sheet-backdrop" type="button" aria-label="Close map" onClick={() => setMapOpen(false)} />
-          <section className="place-map-sheet" role="dialog" aria-modal="true" aria-label="View on map">
-            <span className="sheet-handle" />
-            <h2>Souq Al-Qattanin</h2>
-            <p>Old City, Muslim Quarter</p>
-            <MiniMap />
-            <button type="button" className="sheet-cancel pressable" onClick={() => setMapOpen(false)}>Close</button>
-          </section>
-        </div>
+      {request.status === 'loading' && <StatePanel message={AR_LOADING} onBack={onBack} />}
+      {request.status === 'empty' && <StatePanel message={<><span>{AR_EMPTY}</span><small>{DETAILS_NOT_AVAILABLE}</small></>} onBack={onBack} />}
+      {request.status === 'error' && (
+        <StatePanel message={AR_ERROR} onBack={onBack} error>
+          <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => setRetryToken(token => token + 1)}>{AR_RETRY}</button>
+        </StatePanel>
       )}
-
-      {accessOpen && (
-        <div className="sheet-layer">
-          <button className="sheet-backdrop" type="button" aria-label="Close accessibility details" onClick={() => setAccessOpen(false)} />
-          <section className="place-map-sheet access-sheet" role="dialog" aria-modal="true" aria-label="Route accessibility details">
-            <span className="sheet-handle" />
-            <h2>Route accessibility</h2>
-            <p>Partially verified information for this stop.</p>
-            <div className="place-details-box">
-              <p><b>Walking effort</b><span>Low to moderate</span></p>
-              <p><b>Surface</b><span>Old stone paving</span></p>
-              <p><b>Stairs</b><span>No verified stairs</span></p>
-              <p><b>Rest</b><span>Café nearby, around 2 min walk</span></p>
-              <p><b>Wheelchair</b><span>Partially accessible — narrow sections</span></p>
+      {request.status === 'success' && place && (
+        <>
+          <header className="place-hero">
+            {place.imageUrl && <img src={place.imageUrl} alt={localizedValue(place.name, 'en') || place.slug} />}
+            <button type="button" className="place-back pressable" onClick={onBack} aria-label="Back to places">
+              <BackIcon />
+            </button>
+            <span>{place.category || 'place'}</span>
+            <div>
+              <h1 id="place-title">{localizedValue(place.name, 'en') || place.slug}</h1>
+              <p lang="ar">{localizedValue(place.name, 'ar') || localizedValue(place.name, 'en')}</p>
+              <p><MetaIcon />{place.visitMinutes ? `${place.visitMinutes} min visit` : 'Visit time unavailable'}<MetaIcon />{nearbyTime ? `${nearbyTime} nearby` : 'Distance unavailable'}<MetaIcon />{place.stepFree === true ? 'Accessible route' : 'Access to verify'}</p>
             </div>
-            <p className="access-sheet__note">Conditions can change. QudsPath only marks details as confirmed when verified data is available.</p>
-            <button type="button" className="sheet-cancel pressable" onClick={() => setAccessOpen(false)}>Close</button>
-          </section>
-        </div>
+          </header>
+
+          <div className="place-body">
+            <Section label="Why visit">
+              <p>{whyVisit || AR_EMPTY}</p>
+            </Section>
+
+            <Section label="Story">
+              <p className={expanded ? 'place-story place-story--open' : 'place-story'}>
+                {expanded ? detailedDescription : (detailedDescription || shortDescription || AR_EMPTY)}
+              </p>
+              {detailedDescription.length > 180 && (
+                <button type="button" className="place-text-button pressable" onClick={() => setExpanded(value => !value)}>
+                  {expanded ? 'Show less' : 'Read full story'}
+                </button>
+              )}
+            </Section>
+
+            {audio && (
+              <button type="button" className="place-audio pressable" onClick={() => setListening(value => !value)}>
+                <span>{listening ? <PauseIcon /> : <PlayIcon />}</span>
+                <div><strong>{listening ? 'Listening' : 'Listen'} · {decodeLegacyUnicode(audio.title || 'Audio guide')}</strong><i><b style={{ width: listening ? '48%' : '0%' }} /></i></div>
+                <em>{listening ? 'Playing' : formatAudioDuration(audio.durationSeconds)}</em>
+              </button>
+            )}
+
+            <Section label="Accessibility">
+              <button type="button" className="access-card pressable" onClick={() => setAccessOpen(value => !value)} aria-expanded={accessOpen}>
+                <p><strong>{place.stepFree === true ? 'Step-free' : place.stepFree === false ? 'Steps possible' : 'Unverified'}</strong><strong>{place.wheelchairFriendly === true ? 'Wheelchair friendly' : 'Check entrance'}</strong></p>
+                <span>{localizedValue(place.accessibilityNotes, 'en') || 'Access information is not fully verified.'}<ChevronIcon open={accessOpen} /></span>
+              </button>
+              {accessOpen && <div className="place-details-box"><p><b>Details</b><span>{localizedValue(place.accessibilityNotes, 'en') || 'Conditions can change on site.'}</span></p></div>}
+            </Section>
+
+            <Section label="Sources">
+              <div className="place-source-list">
+                {sources.length ? sources.map(source => (
+                  <p key={source.id || source.key}>
+                    <BookIcon />
+                    <span>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{decodeLegacyUnicode(source.title)}</a> : decodeLegacyUnicode(source.title)}<small>{decodeLegacyUnicode(source.publisher || source.reference || '')}</small></span>
+                    {source.dataMode === 'verified' && <em>Verified</em>}
+                  </p>
+                )) : <p>{AR_EMPTY}</p>}
+              </div>
+            </Section>
+            {englishContent?.shortText && <p className="place-detail-english-note">{decodeLegacyUnicode(englishContent.shortText)}</p>}
+          </div>
+
+          <footer className="place-footer">
+            {addState === 'confirm' && <p>Adds approximately {place.visitMinutes || 15} minutes to your current journey.</p>}
+            <div>
+              <button
+                type="button"
+                className={addState === 'added' ? 'builder-continue builder-continue--success pressable' : 'builder-continue builder-continue--final pressable'}
+                onClick={() => {
+                  if (addState === 'idle') setAddState('confirm');
+                  else if (addState === 'confirm') {
+                    setAddState('added');
+                    onAddToJourney?.(place);
+                  }
+                }}
+              >
+                {addState === 'idle' && 'Add to current journey'}
+                {addState === 'confirm' && 'Confirm · add stop'}
+                {addState === 'added' && 'Added to journey'}
+              </button>
+              <button type="button" className="place-map-button pressable" onClick={() => setMapOpen(true)} aria-label="View on map">
+                <MapPinIcon />
+              </button>
+            </div>
+          </footer>
+
+          {mapOpen && (
+            <div className="sheet-layer">
+              <button className="sheet-backdrop" type="button" aria-label="Close map" onClick={() => setMapOpen(false)} />
+              <section className="place-map-sheet" role="dialog" aria-modal="true" aria-label="View on map">
+                <span className="sheet-handle" />
+                <h2>{localizedValue(place.name, 'en') || place.slug}</h2>
+                <p>{localizedValue(place.name, 'ar') || place.category}</p>
+                <RouteMap stops={mapStop} className="place-detail-map" onExplorePlace={() => {}} />
+                <button type="button" className="sheet-cancel pressable" onClick={() => setMapOpen(false)}>Close</button>
+                {onNavigate && <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => onNavigate(place)}>Navigate to this place</button>}
+              </section>
+            </div>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+function StatePanel({ message, onBack, error, children }) {
+  return (
+    <div className="place-detail-state-panel" role={error ? 'alert' : 'status'}>
+      <button type="button" className="place-back place-back--light pressable" onClick={onBack} aria-label="Back to places"><BackIcon /></button>
+      <p className={error ? 'place-details-state place-details-state--error' : 'place-details-state'}>{message}</p>
+      {children}
+    </div>
   );
 }
 
@@ -125,18 +182,10 @@ function Section({ label, children }) {
   return <section className="place-section"><p className="stop-label">{label}</p>{children}</section>;
 }
 
-function MiniMap() {
-  return (
-    <svg className="mini-map" width="100%" height="220" viewBox="0 0 340 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="340" height="220" fill="#e8dfcb" />
-      <g stroke="#c9b89b" strokeWidth="6" fill="none" strokeLinecap="round">
-        <path d="M0 60Q80 55 170 65T340 60" /><path d="M0 120Q80 115 170 125T340 118" />
-        <path d="M70 0Q74 55 72 110T70 220" /><path d="M148 0Q152 55 150 110T148 220" /><path d="M226 0Q230 55 228 110T226 220" />
-      </g>
-      <circle cx="170" cy="110" r="55" fill="rgba(184,138,68,.07)" stroke="rgba(184,138,68,.25)" strokeDasharray="4 3" />
-      <circle cx="170" cy="110" r="14" fill="#153b32" /><circle cx="170" cy="110" r="5" fill="#b88a44" />
-    </svg>
-  );
+function formatAudioDuration(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value < 1) return 'Audio guide';
+  return `${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}`;
 }
 
 function BackIcon() {

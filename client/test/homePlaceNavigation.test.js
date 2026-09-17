@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const home = await readFile(new URL('../src/HomeScreen.jsx', import.meta.url), 'utf8');
+const explore = await readFile(new URL('../src/ExploreScreen.jsx', import.meta.url), 'utf8');
+const main = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
+const detail = await readFile(new URL('../src/PlaceDetail.jsx', import.meta.url), 'utf8');
+
+test('Home cards carry stable journey and place identifiers', () => {
+  assert.match(home, /slug: 'old-city-circuit'/);
+  assert.match(home, /placeId: 'via-dolorosa-jerusalem'/);
+  assert.match(home, /placeId: 'mahane-yehuda-market'/);
+  assert.match(home, /placeId: 'dome-of-the-rock'/);
+  assert.match(home, /onClick=\{\(\) => onClick\?\.\(place\.placeId, place\)\}/);
+  assert.doesNotMatch(home, /placeId: ['"]souq-al-qattanin-cotton-merchants-market['"]/);
+});
+
+test('curated journeys open the saved journey overview while Build My Journey keeps the builder', () => {
+  assert.match(home, /onOpenJourneyTemplate\?\.\(journey\)/);
+  assert.match(main, /onOpenJourneyTemplate=\{openCuratedJourney\}/);
+  assert.match(main, /const openCuratedJourney = async/);
+  assert.match(main, /saveJourney\(\{[\s\S]*datasetVersion: 'real-v1'/);
+  assert.match(main, /setView\('overview'\)/);
+  assert.match(main, /onStartBuilder=\{\(\) => startBuilder\(\)\}/);
+});
+
+test('Explore place actions pass the exact stable place record', () => {
+  assert.match(explore, /FEATURED_PLACE_SLUG/);
+  assert.match(explore, /listPlaces/);
+  assert.match(explore, /placeId: String\(place\.id\)/);
+  assert.match(explore, /onViewPlace\?\.\(place\)/);
+  assert.match(explore, /via-dolorosa-jerusalem/);
+  assert.match(explore, /mahane-yehuda-market/);
+  assert.match(explore, /dome-of-the-rock/);
+  assert.match(explore, /onClick=\{onViewPlace\}/);
+});
+
+test('PlaceDetail fetches and renders only the selected place data', () => {
+  assert.match(detail, /loadPlaceDetails\(placeId\)/);
+  assert.match(detail, /placeId, initialPlace/);
+  assert.match(detail, /place\.imageUrl/);
+  assert.match(detail, /sources\.length \? sources\.map/);
+  assert.match(detail, /RouteMap stops=\{mapStop\}/);
+  assert.match(detail, /status === 'empty'/);
+  assert.match(detail, /Details not available yet/);
+  assert.match(detail, /status === 'error'/);
+  assert.match(detail, /setRetryToken/);
+  assert.match(detail, /disposed = true/);
+  assert.doesNotMatch(detail, /Souq Al-Qattanin/);
+});

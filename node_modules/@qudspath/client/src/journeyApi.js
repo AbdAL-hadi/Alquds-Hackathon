@@ -73,6 +73,11 @@ export function skipStop(journeyId, stopId, options) {
   return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(journeyId)}/stops/${encodeURIComponent(stopId)}/skip`, options), { ...fetchOptions(options), method: 'POST' });
 }
 
+export function addJourneyStop(journeyId, placeId, options) {
+  const requestOptions = jsonOptions('POST', { placeId }, options);
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(journeyId)}/stops`, options), requestOptions);
+}
+
 export function completeJourney(id, options) {
   return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/complete`, options), { ...fetchOptions(options), method: 'POST' });
 }

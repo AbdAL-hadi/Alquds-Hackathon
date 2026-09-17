@@ -55,7 +55,7 @@ function formatDate(value) {
   }
 }
 
-export default function FeedScreen({ currentUser, currentJourney, onRequireAuth, onViewPlace, initialMode = 'feed', exploreFilter = 'All', openUpload = false, onUploadOpenHandled }) {
+export default function FeedScreen({ currentUser, currentJourney, journeySummaries, onRequireAuth, onViewPlace, onAddPlace, onCreateJourney, onViewJourney, initialMode = 'feed', exploreFilter = 'All', openUpload = false, onUploadOpenHandled }) {
   const [mode, setMode] = useState(initialMode);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -145,7 +145,15 @@ export default function FeedScreen({ currentUser, currentJourney, onRequireAuth,
 
       {mode === 'explore' ? (
         <div className="feed-explore" dir="ltr">
-          <ExploreScreen onViewPlace={onViewPlace} initialFilter={exploreFilter} />
+          <ExploreScreen
+            currentJourney={currentJourney}
+            journeySummaries={journeySummaries}
+            onViewPlace={onViewPlace}
+            onAddPlace={onAddPlace}
+            onCreateJourney={onCreateJourney}
+            onViewJourney={onViewJourney}
+            initialFilter={exploreFilter}
+          />
         </div>
       ) : (
         <>
