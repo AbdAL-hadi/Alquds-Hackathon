@@ -6,30 +6,9 @@ const WALK_OPTIONS = [
   { id: 'enjoy', label: 'I enjoy walking', sub: 'Happy to cover more ground on foot', icon: WalkEnjoyIcon },
 ];
 
-const PREF_OPTIONS = [
-  { id: 'stairs', label: 'Avoid stairs where possible', sub: 'We route around steps when alternatives exist', icon: StairsIcon },
-  { id: 'rest', label: 'Frequent rest opportunities', sub: 'Stops with seating or shaded areas nearby', icon: RestIcon },
-  { id: 'older', label: 'Traveling with an older person', sub: 'Considers steadier terrain and pacing', icon: OlderIcon },
-  { id: 'children', label: 'Traveling with children', sub: 'Family-friendly stops and shorter stretches', icon: ChildrenIcon },
-  { id: 'wheelchair', label: 'Wheelchair or mobility considerations', sub: 'Surfaces, ramps, and accessible entry noted', icon: WheelchairIcon },
-  { id: 'quiet', label: 'Prefer quieter routes', sub: 'Less crowded paths through the city', icon: QuietIcon },
-  { id: 'none', label: 'No special requirements', sub: 'Any route works for us', icon: NoneIcon, exclusive: true },
-];
-
 export default function JourneyBuilderStep4({ onBack, onContinue }) {
   const [walkLevel, setWalkLevel] = useState('less');
-  const [prefs, setPrefs] = useState(['stairs', 'rest', 'older']);
   const [infoOpen, setInfoOpen] = useState(false);
-
-  const togglePref = (option) => {
-    setPrefs((items) => {
-      if (option.exclusive) return items.includes(option.id) ? [] : [option.id];
-      const withoutNone = items.filter((item) => item !== 'none');
-      return withoutNone.includes(option.id)
-        ? withoutNone.filter((item) => item !== option.id)
-        : [...withoutNone, option.id];
-    });
-  };
 
   return (
     <section className="builder-screen" aria-labelledby="builder-step-title">
@@ -39,10 +18,10 @@ export default function JourneyBuilderStep4({ onBack, onContinue }) {
             <BackIcon />
             <span>Back</span>
           </button>
-          <span className="builder-step-label">Step 4 of 5</span>
+          <span className="builder-step-label">Step 3 of 4</span>
           <span className="builder-header__spacer" aria-hidden="true" />
         </div>
-        <StepProgress current={4} total={5} />
+        <StepProgress current={3} total={4} />
       </header>
 
       <div className="builder-content">
@@ -61,21 +40,6 @@ export default function JourneyBuilderStep4({ onBack, onContinue }) {
               selected={walkLevel === item.id}
               onSelect={() => setWalkLevel(item.id)}
               radio
-            >
-              <item.icon />
-            </ChoiceRow>
-          ))}
-        </div>
-
-        <h2 className="access-section-title">What else would be helpful?</h2>
-        <div className="preference-list preference-list--spaced">
-          {PREF_OPTIONS.map((item) => (
-            <ChoiceRow
-              key={item.id}
-              label={item.label}
-              sub={item.sub}
-              selected={prefs.includes(item.id)}
-              onSelect={() => togglePref(item)}
             >
               <item.icon />
             </ChoiceRow>

@@ -75,7 +75,7 @@ async function attachLiveRoute(plan, routeService) {
   const stopPairs = (plan.orderedStops || []).map(stop => pointToPair(stop.location)).filter(Boolean);
   const destination = pointToPair(plan.preferences.destinationCoordinates) || stopPairs.at(-1);
   if (!start || !destination || !stopPairs.length || !routeService?.getDirections) return plan;
-  const waypoints = stopPairs.slice(0, -1);
+  const waypoints = pointToPair(plan.preferences.destinationCoordinates) ? stopPairs : stopPairs.slice(0, -1);
   try {
     const liveRoute = await routeService.getDirections({ start, end: destination, waypoints, profile: 'foot-walking' });
     const liveTravelMinutes = Math.max(0, Math.round(liveRoute.durationSeconds / 60));

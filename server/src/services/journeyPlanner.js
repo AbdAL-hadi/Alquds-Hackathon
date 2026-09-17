@@ -2,6 +2,8 @@ import { JOURNEY_PACES, PLACE_CATEGORIES, PLACE_INTERESTS, CONTENT_LANGUAGES } f
 
 const PACE_MULTIPLIER = Object.freeze({ relaxed: 1.25, balanced: 1, intensive: 0.8 });
 const DEFAULT_TRAVEL_MINUTES = 10;
+const THEME_INTERESTS = Object.freeze(['islamic', 'christian', 'jewish', 'markets', 'crafts', 'hidden', 'landmark']);
+const WALKING_METERS_PER_MINUTE = 75;
 
 export class JourneyValidationError extends Error {
   constructor(errors) {
@@ -83,8 +85,10 @@ function id(value) {
 
 function matchesPreferences(place, preferences) {
   const categoryMatch = preferences.categories.length === 0 || preferences.categories.includes(place.category);
+  const selectedThemeInterests = preferences.interests.filter(interest => THEME_INTERESTS.includes(interest));
+  const themeMatch = selectedThemeInterests.length === 0 || place.interests?.some(interest => selectedThemeInterests.includes(interest));
   const interestMatch = preferences.interests.length === 0 || place.interests?.some(interest => preferences.interests.includes(interest));
-  return categoryMatch && interestMatch;
+  return categoryMatch && themeMatch && interestMatch;
 }
 
 function isOpenForDate(place, selectedDate, warnings) {
@@ -119,6 +123,107 @@ function estimateVisitMinutes(place, pace) {
   return Math.max(5, Math.ceil((place.visitMinutes || 15) * PACE_MULTIPLIER[pace]));
 }
 
+function pointPairFromValue(value) {
+  return Array.isArray(value?.coordinates)
+    && value.coordinates.length === 2
+    && value.coordinates.every(Number.isFinite)
+    ? value.coordinates
+    : null;
+}
+
+function pointPairFromPlace(place) {
+  return pointPairFromValue(place?.location || place?.startCoordinates || place?.destinationCoordinates);
+}
+
+function haversineMeters(from, to) {
+  if (!from || !to) return null;
+  const earthRadius = 6371000;
+  const radians = value => value * Math.PI / 180;
+  const latitudeDelta = radians(to[1] - from[1]);
+  const longitudeDelta = radians(to[0] - from[0]);
+  const latitudeOne = radians(from[1]);
+  const latitudeTwo = radians(to[1]);
+  const arc = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(latitudeOne) * Math.cos(latitudeTwo) * Math.sin(longitudeDelta / 2) ** 2;
+  return earthRadius * 2 * Math.atan2(Math.sqrt(arc), Math.sqrt(1 - arc));
+}
+
+function directWalkMinutes(fromPlace, toPlace) {
+  const meters = haversineMeters(pointPairFromPlace(fromPlace), pointPairFromPlace(toPlace));
+  return Number.isFinite(meters) ? Math.max(3, Math.round(meters / WALKING_METERS_PER_MINUTE)) : null;
+}
+
+function distanceToPoint(place, point) {
+  const meters = haversineMeters(pointPairFromPlace(place), point);
+  return Number.isFinite(meters) ? meters : Number.POSITIVE_INFINITY;
+}
+
+function routePositionMetrics(place, startPoint, destinationPoint) {
+  const point = pointPairFromPlace(place);
+  if (!point || !startPoint || !destinationPoint) return null;
+  const dx = destinationPoint[0] - startPoint[0];
+  const dy = destinationPoint[1] - startPoint[1];
+  const lengthSquared = dx ** 2 + dy ** 2;
+  if (!lengthSquared) return null;
+  const px = point[0] - startPoint[0];
+  const py = point[1] - startPoint[1];
+  const progress = (px * dx + py * dy) / lengthSquared;
+  const clamped = Math.max(0, Math.min(1, progress));
+  const closest = [startPoint[0] + dx * clamped, startPoint[1] + dy * clamped];
+  return {
+    progress,
+    offRouteMeters: haversineMeters(point, closest) ?? Number.POSITIVE_INFINITY,
+    startMeters: haversineMeters(startPoint, point) ?? Number.POSITIVE_INFINITY,
+    destinationMeters: haversineMeters(point, destinationPoint) ?? Number.POSITIVE_INFINITY,
+  };
+}
+
+function estimatedGeometry(preferences, orderedStops) {
+  const coordinates = [
+    pointPairFromValue(preferences.startCoordinates),
+    ...orderedStops.map(stop => pointPairFromValue(stop.location)).filter(Boolean),
+    pointPairFromValue(preferences.destinationCoordinates),
+  ].filter(Boolean);
+  if (coordinates.length < 2) return null;
+  return { type: 'LineString', coordinates };
+}
+
+function geometryDistanceMeters(geometry) {
+  if (!geometry?.coordinates?.length) return null;
+  const total = geometry.coordinates.reduce((sum, coordinate, index, coordinates) => {
+    if (index === 0) return 0;
+    const meters = haversineMeters(coordinates[index - 1], coordinate);
+    return sum + (Number.isFinite(meters) ? meters : 0);
+  }, 0);
+  return Math.round(total);
+}
+
+function destinationMatchesExistingPlace(places, destinationPoint) {
+  return Boolean(destinationPoint && places.some(place => distanceToPoint(place, destinationPoint) < 80));
+}
+
+function routeCandidateRank(place, preferences, startPoint, destinationPoint) {
+  const metrics = routePositionMetrics(place, startPoint, destinationPoint);
+  if (!metrics) return Number.NEGATIVE_INFINITY;
+  const outsideRoutePenalty = metrics.progress < -0.05 || metrics.progress > 1.05 ? 300 : 0;
+  const marketPenalty = place.category === 'market' && !preferences.interests.some(interest => ['markets', 'crafts', 'food', 'culture'].includes(interest)) ? 180 : 0;
+  return place.score * 50
+    - metrics.offRouteMeters / 3
+    - Math.abs(metrics.progress - 0.5) * 80
+    - outsideRoutePenalty
+    - marketPenalty;
+}
+
+function routeAwareCandidates(places, preferences) {
+  const startPoint = pointPairFromValue(preferences.startCoordinates);
+  const destinationPoint = pointPairFromValue(preferences.destinationCoordinates);
+  if (!startPoint || !destinationPoint || destinationMatchesExistingPlace(places, destinationPoint) || places.length <= 3) return places;
+  return [...places]
+    .map(place => ({ ...place, routeCandidateRank: routeCandidateRank(place, preferences, startPoint, destinationPoint) }))
+    .sort((a, b) => b.routeCandidateRank - a.routeCandidateRank || b.score - a.score || a.slug.localeCompare(b.slug))
+    .slice(0, 3);
+}
+
 function edgeKey(fromPlaceId, toPlaceId) {
   return `${fromPlaceId}->${toPlaceId}`;
 }
@@ -137,45 +242,75 @@ function buildTravelLookup(routeEdges = []) {
 
 function travelMinutes(fromPlace, toPlace, lookup, warnings) {
   if (!fromPlace) return 0;
-  const known = lookup.get(edgeKey(id(fromPlace.id ?? fromPlace._id), id(toPlace.id ?? toPlace._id)));
+  const fromId = id(fromPlace.id ?? fromPlace._id);
+  const toId = id(toPlace.id ?? toPlace._id);
+  const known = fromId && toId ? lookup.get(edgeKey(fromId, toId)) : null;
   if (Number.isInteger(known)) return known;
-  warnings.add(`Travel time between ${fromPlace.slug} and ${toPlace.slug} is estimated because route data is missing.`);
+  const direct = directWalkMinutes(fromPlace, toPlace);
+  if (Number.isInteger(direct)) return direct;
+  warnings.add(`Travel time between ${fromPlace.slug || 'start'} and ${toPlace.slug} is estimated because route data is missing.`);
   return DEFAULT_TRAVEL_MINUTES;
 }
 
 function scorePlace(place, preferences) {
-  const interestScore = (place.interests || []).filter(interest => preferences.interests.includes(interest)).length;
+  const placeInterests = place.interests || [];
+  const exactInterestScore = placeInterests.filter(interest => preferences.interests.includes(interest)).length;
+  const selectedThemeInterests = preferences.interests.filter(interest => THEME_INTERESTS.includes(interest));
+  const themeScore = placeInterests.filter(interest => selectedThemeInterests.includes(interest)).length;
   const categoryScore = preferences.categories.includes(place.category) ? 1 : 0;
-  return categoryScore * 3 + interestScore;
+  return categoryScore * 8 + themeScore * 10 + exactInterestScore * 4;
 }
 
 function orderPlaces(places, routeLookup, warnings, preferences) {
-  if (places.length && places.every(place => Number.isInteger(place.routeOrder))) {
-    return [...places].sort((a, b) => a.routeOrder - b.routeOrder);
+  const destinationPoint = pointPairFromValue(preferences.destinationCoordinates);
+  const startPoint = pointPairFromValue(preferences.startCoordinates);
+
+  if (startPoint && destinationPoint) {
+    return [...places]
+      .map(place => ({ ...place, routeMetrics: routePositionMetrics(place, startPoint, destinationPoint) }))
+      .sort((a, b) => {
+        const aMetrics = a.routeMetrics;
+        const bMetrics = b.routeMetrics;
+        const aIsDestination = (aMetrics?.destinationMeters ?? Number.POSITIVE_INFINITY) < 80;
+        const bIsDestination = (bMetrics?.destinationMeters ?? Number.POSITIVE_INFINITY) < 80;
+        if (aIsDestination !== bIsDestination) return aIsDestination ? -1 : 1;
+        const scoreDelta = b.score - a.score;
+        if (Math.abs(scoreDelta) >= 8) return scoreDelta;
+        const aProgress = Number.isFinite(aMetrics?.progress) ? aMetrics.progress : 2;
+        const bProgress = Number.isFinite(bMetrics?.progress) ? bMetrics.progress : 2;
+        const progressDelta = aProgress - bProgress;
+        if (Math.abs(progressDelta) > 0.08) return progressDelta;
+        const offRouteDelta = (aMetrics?.offRouteMeters ?? Number.POSITIVE_INFINITY) - (bMetrics?.offRouteMeters ?? Number.POSITIVE_INFINITY);
+        if (Math.abs(offRouteDelta) > 80) return offRouteDelta;
+        return scoreDelta || a.slug.localeCompare(b.slug);
+      });
   }
+
+  const startAnchor = preferences.startCoordinates ? {
+    slug: preferences.startLocation || 'start',
+    location: preferences.startCoordinates,
+  } : null;
   const remaining = [...places].sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
   const ordered = [];
+  let previous = startAnchor;
+
   while (remaining.length) {
-    if (!ordered.length) {
-      ordered.push(remaining.shift());
-      continue;
-    }
-    const previous = ordered[ordered.length - 1];
     let bestIndex = 0;
-    let bestTravel = Number.POSITIVE_INFINITY;
+    let bestRank = Number.NEGATIVE_INFINITY;
     for (let index = 0; index < remaining.length; index += 1) {
-      const candidateTravel = travelMinutes(previous, remaining[index], routeLookup, warnings);
-      if (candidateTravel < bestTravel || (candidateTravel === bestTravel && remaining[index].slug.localeCompare(remaining[bestIndex].slug) < 0)) {
-        bestTravel = candidateTravel;
+      const candidate = remaining[index];
+      const travel = previous ? travelMinutes(previous, candidate, routeLookup, warnings) : 0;
+      const rank = candidate.score * 100 - travel * 2;
+      if (rank > bestRank || (rank === bestRank && candidate.slug.localeCompare(remaining[bestIndex].slug) < 0)) {
+        bestRank = rank;
         bestIndex = index;
       }
     }
-    ordered.push(remaining.splice(bestIndex, 1)[0]);
+    const next = remaining.splice(bestIndex, 1)[0];
+    ordered.push(next);
+    previous = next;
   }
-  return ordered.sort((a, b) => {
-    if (preferences.pace === 'intensive') return 0;
-    return 0;
-  });
+  return ordered;
 }
 
 export function planJourney(preferencesInput, { places = [], routeEdges = [] } = {}) {
@@ -203,12 +338,16 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
     .map(place => ({ ...place, score: scorePlace(place, preferences), visitMinutesEstimate: estimateVisitMinutes(place, preferences.pace) }));
 
   if (!matched.length) warnings.add('No places matched the selected preferences.');
-  const orderedCandidates = orderPlaces(matched, routeLookup, warnings, preferences);
+  const routeCandidates = routeAwareCandidates(matched, preferences);
+  const orderedCandidates = orderPlaces(routeCandidates, routeLookup, warnings, preferences);
   const orderedStops = [];
   let totalMinutes = 0;
   let travelMinutesTotal = 0;
   let costTotal = 0;
-  let previous = null;
+  let previous = preferences.startCoordinates ? {
+    slug: preferences.startLocation || 'start',
+    location: preferences.startCoordinates,
+  } : null;
 
   for (const place of orderedCandidates) {
     const travel = travelMinutes(previous, place, routeLookup, warnings);
@@ -249,6 +388,9 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
   if (!orderedStops.length && matched.length) warnings.add('Preferences matched places, but time or budget constraints prevented adding a stop.');
   if (unmetPreferences.size) warnings.add('Some preferences could not be fully satisfied.');
 
+  const geometry = estimatedGeometry(preferences, orderedStops);
+  const distanceMeters = geometryDistanceMeters(geometry);
+
   return {
     preferences,
     selectedPlaces: orderedStops.map(stop => stop.placeId),
@@ -257,9 +399,9 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
     estimatedWalkingTravelMinutes: travelMinutesTotal,
     estimatedCostMinor: costTotal,
     estimatesAreApproximate: true,
-    distanceMeters: null,
-    durationSeconds: null,
-    geometry: null,
+    distanceMeters,
+    durationSeconds: travelMinutesTotal ? travelMinutesTotal * 60 : null,
+    geometry,
     routeSource: 'static-estimate',
     routeUpdatedAt: null,
     warnings: [...warnings],

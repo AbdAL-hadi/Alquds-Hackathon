@@ -20,10 +20,10 @@ export default function JourneyBuilderStep5({ onBack, onContinue, error }) {
             <BackIcon />
             <span>Back</span>
           </button>
-          <span className="builder-step-label">Step 5 of 5</span>
+          <span className="builder-step-label">Step 4 of 4</span>
           <span className="builder-header__spacer" aria-hidden="true" />
         </div>
-        <StepProgress current={5} total={5} />
+        <StepProgress current={4} total={4} />
       </header>
 
       <div className="builder-content builder-content--final">

@@ -28,25 +28,36 @@ test('real-v1 contains the five sourced Old City places with complete bilingual 
   for (const place of realPlaces) for (const key of place.sourceKeys) assert(sourceKeys.has(key));
 });
 
-test('real-v1 demo journey returns the five places in the configured route order', () => {
-  const plan = planJourney({
+test('real-v1 planner draws different journeys for different selected preferences', () => {
+  const base = {
     selectedDate: '2026-09-16',
     startLocation: 'Damascus Gate',
     startCoordinates: { longitude: 35.23035, latitude: 31.78168 },
+    destinationCoordinates: { longitude: 35.22960, latitude: 31.77840 },
     availableHours: 4,
     budgetMinor: 5000,
     preferredLanguage: 'ar',
-    interests: ['walking', 'culture'],
     accessibilityRequirements: [],
     pace: 'balanced',
     datasetVersion: REAL_DATASET_VERSION,
-  }, {
-    places: realPlaces.map(place => ({ ...place, id: place.slug })),
-    routeEdges: [],
-  });
-  assert.deepEqual(plan.orderedStops.map(stop => stop.slug), realPlaces.map(place => place.slug));
-  assert.equal(plan.orderedStops.length, 5);
-  assert(plan.orderedStops.every(stop => stop.description.ar && stop.detailedDescription.ar));
+  };
+  const planningData = { places: realPlaces.map(place => ({ ...place, id: place.slug })), routeEdges: [] };
+  const islamic = planJourney({ ...base, interests: ['islamic', 'spirituality', 'architecture'] }, planningData);
+  const christian = planJourney({ ...base, interests: ['christian', 'spirituality', 'history'] }, planningData);
+  const markets = planJourney({ ...base, interests: ['markets', 'food', 'culture'] }, planningData);
+
+  assert.deepEqual(islamic.orderedStops.map(stop => stop.slug), [
+    'al-aqsa-mosque-al-haram-al-sharif',
+    'souq-al-qattanin-cotton-merchants-market',
+  ]);
+  assert.deepEqual(christian.orderedStops.map(stop => stop.slug), [
+    'church-of-the-holy-sepulchre',
+    'via-dolorosa-jerusalem',
+  ]);
+  assert.deepEqual(markets.orderedStops.map(stop => stop.slug), ['souq-al-qattanin-cotton-merchants-market']);
+  assert.notDeepEqual(islamic.orderedStops.map(stop => stop.slug), christian.orderedStops.map(stop => stop.slug));
+  assert(islamic.orderedStops.every(stop => stop.description.ar && stop.detailedDescription.ar));
+  assert(christian.orderedStops.every(stop => stop.description.ar && stop.detailedDescription.ar));
 });
 
 test('demo Arabic values are stored as normal text, not legacy escape or mojibake output', () => {
@@ -73,4 +84,53 @@ test('home catalog has independent sourced records for the requested nearby plac
     assert(place.imageUrl);
   }
   assert.notEqual(places.get('mahane-yehuda-market').description.en, places.get('dome-of-the-rock').description.en);
+});
+
+test('planner orders stops along the selected start-to-destination direction', () => {
+  const plan = planJourney({
+    selectedDate: '2026-09-16',
+    startLocation: 'Jaffa Gate',
+    startCoordinates: { longitude: 35.22714, latitude: 31.77667 },
+    destinationCoordinates: { longitude: 35.23652, latitude: 31.78002 },
+    availableHours: 4,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['christian', 'spirituality', 'history'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    datasetVersion: REAL_DATASET_VERSION,
+  }, { places: realPlaces.map(place => ({ ...place, id: place.slug })), routeEdges: [] });
+
+  assert.deepEqual(plan.orderedStops.map(stop => stop.slug), [
+    'church-of-the-holy-sepulchre',
+    'via-dolorosa-jerusalem',
+  ]);
+  assert.equal(plan.geometry.type, 'LineString');
+  assert.deepEqual(plan.geometry.coordinates[0], [35.22714, 31.77667]);
+  assert.deepEqual(plan.geometry.coordinates.at(-1), [35.23652, 31.78002]);
+  assert(plan.distanceMeters > 0);
+});
+test('planner keeps a simple start-to-destination history route focused', () => {
+  const plan = planJourney({
+    selectedDate: '2026-09-16',
+    startLocation: 'Jaffa Gate',
+    startCoordinates: { longitude: 35.22714, latitude: 31.77667 },
+    destinationCoordinates: { longitude: 35.23652, latitude: 31.78002 },
+    availableHours: 4,
+    budgetMinor: 5000,
+    preferredLanguage: 'ar',
+    interests: ['history'],
+    accessibilityRequirements: [],
+    pace: 'balanced',
+    datasetVersion: REAL_DATASET_VERSION,
+  }, { places: realPlaces.map(place => ({ ...place, id: place.slug })), routeEdges: [] });
+
+  assert(plan.orderedStops.length <= 3);
+  assert.deepEqual(plan.orderedStops.map(stop => stop.slug), [
+    'church-of-the-holy-sepulchre',
+    'via-dolorosa-jerusalem',
+    'damascus-gate-bab-al-amud',
+  ]);
+  assert.deepEqual(plan.geometry.coordinates[0], [35.22714, 31.77667]);
+  assert.deepEqual(plan.geometry.coordinates.at(-1), [35.23652, 31.78002]);
 });

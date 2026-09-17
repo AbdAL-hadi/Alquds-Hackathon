@@ -5,7 +5,6 @@ import BottomNav from './BottomNav.jsx';
 import HomeScreen from './HomeScreen.jsx';
 import JourneyBuilderStep1 from './JourneyBuilderStep1.jsx';
 import JourneyBuilderStep2 from './JourneyBuilderStep2.jsx';
-import JourneyBuilderStep3 from './JourneyBuilderStep3.jsx';
 import JourneyBuilderStep4 from './JourneyBuilderStep4.jsx';
 import JourneyBuilderStep5 from './JourneyBuilderStep5.jsx';
 import JourneyGenerating from './JourneyGenerating.jsx';
@@ -496,18 +495,15 @@ function App() {
         onBack={() => setView('builder-1')}
         onContinue={(data) => {
           updateBuilder(data);
-          setView('builder-3');
+          setView('builder-4');
         }}
       />
     );
   }
 
-  if (view === 'builder-3') {
-    return renderShell(<JourneyBuilderStep3 onBack={() => setView('builder-2')} onContinue={() => setView('builder-4')} />);
-  }
 
   if (view === 'builder-4') {
-    return renderShell(<JourneyBuilderStep4 onBack={() => setView('builder-3')} onContinue={() => setView('builder-5')} />);
+    return renderShell(<JourneyBuilderStep4 onBack={() => setView('builder-2')} onContinue={() => setView('builder-5')} />);
   }
 
   if (view === 'builder-5') {

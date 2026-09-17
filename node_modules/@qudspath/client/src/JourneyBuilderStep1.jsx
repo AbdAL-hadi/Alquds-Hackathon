@@ -2,20 +2,14 @@ import { useMemo, useState } from 'react';
 import InteractiveMap from './components/InteractiveMap.jsx';
 import { getCurrentLocation } from './services/geolocation.js';
 
-const TIME_OPTIONS = [
-  { id: '1-2h', label: '1-2 hours', sub: 'A focused visit to a few key places' },
-  { id: 'half', label: 'Half day', sub: '3-4 hours, several stops with time to breathe' },
-  { id: 'full', label: 'Full day', sub: '6-8 hours, a full Old City experience' },
-  { id: '2plus', label: '2+ days', sub: 'Multiple visits, deeper exploration' },
-  { id: 'custom', label: 'Custom' },
-];
-
 const START_OPTIONS = [
   { id: 'location', label: 'Use my location', icon: LocationIcon },
   { id: 'damascus', label: 'Damascus Gate', icon: GateIcon, coordinates: { longitude: 35.22962, latitude: 31.78212 } },
   { id: 'jaffa', label: 'Jaffa Gate', icon: GateIcon, coordinates: { longitude: 35.22714, latitude: 31.77667 } },
   { id: 'manual', label: 'Choose on map', icon: MapPinIcon },
 ];
+
+const FIXED_START_IDS = new Set(START_OPTIONS.filter(option => option.coordinates).map(option => option.id));
 
 const DEST_OPTIONS = [
   { label: 'Damascus Gate', coordinates: { longitude: 35.22962, latitude: 31.78212 } },
@@ -25,16 +19,6 @@ const DEST_OPTIONS = [
   { label: 'Western Wall', coordinates: { longitude: 35.23449, latitude: 31.77672 } },
 ];
 
-const TIME_HOURS = Object.freeze({ '1-2h': 2, half: 4, full: 8, '2plus': 12 });
-
-function timeOptionFromHours(hours) {
-  if (hours === 2) return '1-2h';
-  if (hours === 4) return 'half';
-  if (hours === 8) return 'full';
-  if (hours === 12) return '2plus';
-  return null;
-}
-
 function startOptionFromLocation(location = '') {
   if (location === 'Damascus Gate') return 'damascus';
   if (location === 'Jaffa Gate') return 'jaffa';
@@ -42,8 +26,6 @@ function startOptionFromLocation(location = '') {
 }
 
 export default function JourneyBuilderStep1({ onBack, onContinue, initialData = {} }) {
-  const [timeOption, setTimeOption] = useState(timeOptionFromHours(initialData.availableHours));
-  const [customHours, setCustomHours] = useState(3);
   const [startOption, setStartOption] = useState(startOptionFromLocation(initialData.startLocation));
   const [startCoordinates, setStartCoordinates] = useState(initialData.startCoordinates || null);
   const [locationState, setLocationState] = useState({ status: 'idle', message: '', accuracyMeters: null });
@@ -51,16 +33,22 @@ export default function JourneyBuilderStep1({ onBack, onContinue, initialData = 
   const [destination, setDestination] = useState(null);
   const [destQuery, setDestQuery] = useState('');
 
-  const canContinue = Boolean(timeOption && startOption && locationState.status !== 'loading'
+  const selectedStart = START_OPTIONS.find(option => option.id === startOption);
+  const selectedStartLabel = selectedStart?.coordinates ? selectedStart.label : null;
+  const canContinue = Boolean(startOption && locationState.status !== 'loading'
     && (startOption !== 'manual' || startCoordinates)
     && (startOption !== 'location' || startCoordinates));
   const filteredDest = useMemo(() => {
     const query = destQuery.trim().toLowerCase();
-    return DEST_OPTIONS.filter((item) => !query || item.label.toLowerCase().includes(query));
-  }, [destQuery]);
+    return DEST_OPTIONS.filter((item) => item.label !== selectedStartLabel && (!query || item.label.toLowerCase().includes(query)));
+  }, [destQuery, selectedStartLabel]);
 
   const selectStart = async (option) => {
     setStartOption(option.id);
+    if (FIXED_START_IDS.has(option.id) && destination === option.label) {
+      setDestination(null);
+      setDestQuery('');
+    }
     setLocationState({ status: 'idle', message: '', accuracyMeters: null });
     if (option.coordinates) {
       setStartCoordinates(option.coordinates);
@@ -88,10 +76,8 @@ export default function JourneyBuilderStep1({ onBack, onContinue, initialData = 
   };
 
   const continueWithSelection = () => {
-    const selectedStart = START_OPTIONS.find(option => option.id === startOption);
     const destinationOption = DEST_OPTIONS.find(item => item.label === destination);
     onContinue?.({
-      availableHours: timeOption === 'custom' ? customHours : TIME_HOURS[timeOption],
       startLocation: selectedStart?.label || 'Selected map point',
       startCoordinates,
       destination: destinationOption || null,
@@ -107,77 +93,44 @@ export default function JourneyBuilderStep1({ onBack, onContinue, initialData = 
             <BackIcon />
             <span>Back</span>
           </button>
-          <span className="builder-step-label">Step 1 of 5</span>
+          <span className="builder-step-label">Step 1 of 4</span>
           <span className="builder-header__spacer" aria-hidden="true" />
         </div>
-        <StepProgress current={1} total={5} />
+        <StepProgress current={1} total={4} />
       </header>
 
       <div className="builder-content">
         <div className="builder-title-block">
-          <h1 id="builder-step-title">How much time<br />do you have?</h1>
-          <p>We'll build a journey that fits comfortably into your visit.</p>
+          <h1 id="builder-step-title">Where would you like<br />to start?</h1>
+          <p>Choose a starting point and, if needed, a final destination.</p>
         </div>
 
-        <OptionGroup>
-          {TIME_OPTIONS.map((option, index) => (
-            <div key={option.id}>
-              <OptionRow
-                selected={timeOption === option.id}
-                onSelect={() => setTimeOption(option.id)}
-                label={option.label}
-                sub={option.sub}
-              />
-              {option.id === 'custom' && timeOption === 'custom' && (
-                <div className="custom-duration">
-                  <p>Duration</p>
-                  <div>
-                    <button
-                      type="button"
-                      className="stepper-button pressable"
-                      onClick={() => setCustomHours((hours) => Math.max(1, hours - 1))}
-                      aria-label="Decrease hours"
-                    >
-                      -
-                    </button>
-                    <span className="custom-duration__value">
-                      <strong>{customHours}</strong>
-                      <span>{customHours === 1 ? 'hour' : 'hours'}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="stepper-button pressable"
-                      onClick={() => setCustomHours((hours) => Math.min(12, hours + 1))}
-                      aria-label="Increase hours"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              )}
-              {index < TIME_OPTIONS.length - 1 && <div className="option-separator" />}
-            </div>
-          ))}
-        </OptionGroup>
-
-        <div className="builder-fieldset">
-          <p className="type-label">Where would you like to start?</p>
-          <OptionGroup>
-            {START_OPTIONS.map((option, index) => {
+        <div className="journey-location-card journey-location-card--start">
+          <div className="journey-location-card__head">
+            <span className="journey-location-card__step">01</span>
+            <span>
+              <strong>Starting point</strong>
+              <small>Pick where your journey should begin</small>
+            </span>
+          </div>
+          <div className="location-choice-grid" role="radiogroup" aria-label="Starting point">
+            {START_OPTIONS.map((option) => {
               const Icon = option.icon;
               return (
-                <div key={option.id}>
-                  <OptionRow
-                    selected={startOption === option.id}
-                    onSelect={() => selectStart(option)}
-                    label={option.label}
-                    icon={<Icon active={startOption === option.id} />}
-                  />
-                  {index < START_OPTIONS.length - 1 && <div className="option-separator" />}
-                </div>
+                <button
+                  key={option.id}
+                  type="button"
+                  className={startOption === option.id ? 'location-choice location-choice--selected pressable' : 'location-choice pressable'}
+                  onClick={() => selectStart(option)}
+                  aria-pressed={startOption === option.id}
+                >
+                  <Icon active={startOption === option.id} />
+                  <span>{option.label}</span>
+                  {startOption === option.id && <CheckIcon />}
+                </button>
               );
             })}
-          </OptionGroup>
+          </div>
           {locationState.message && (
             <p className={`location-note location-note--${locationState.status}`}>
               {locationState.message}
@@ -198,23 +151,27 @@ export default function JourneyBuilderStep1({ onBack, onContinue, initialData = 
           )}
         </div>
 
-        <div className="destination-card">
-          <button
-            type="button"
-            className="destination-toggle pressable"
-            onClick={() => {
-              setHasDestination((value) => !value);
-              setDestination(null);
-              setDestQuery('');
-            }}
-            aria-pressed={hasDestination}
-          >
+        <div className="journey-location-card journey-location-card--destination">
+          <div className="journey-location-card__head">
+            <span className="journey-location-card__step">02</span>
             <span>
-              <strong>Need to finish somewhere specific?</strong>
-              {!hasDestination && <small>Optional - leave off if flexible</small>}
+              <strong>Destination</strong>
+              <small>Optional — leave flexible or choose a different endpoint</small>
             </span>
-            <Toggle on={hasDestination} />
-          </button>
+            <button
+              type="button"
+              className="destination-toggle destination-toggle--compact pressable"
+              onClick={() => {
+                setHasDestination((value) => !value);
+                setDestination(null);
+                setDestQuery('');
+              }}
+              aria-pressed={hasDestination}
+              aria-label="Toggle destination picker"
+            >
+              <Toggle on={hasDestination} />
+            </button>
+          </div>
 
           {hasDestination && (
             <div className="destination-picker">
@@ -229,6 +186,9 @@ export default function JourneyBuilderStep1({ onBack, onContinue, initialData = 
                 />
               </label>
 
+              {filteredDest.length === 0 && (
+                <p className="destination-empty">Choose a different destination from your starting point.</p>
+              )}
               {filteredDest.map((item, index) => (
                 <div key={item.label}>
                   <button
@@ -262,7 +222,7 @@ export default function JourneyBuilderStep1({ onBack, onContinue, initialData = 
           {canContinue && <ForwardIcon />}
         </button>
         {!canContinue && (
-          <p>{!timeOption ? 'Select a time to continue' : 'Choose a starting point'}</p>
+          <p>Choose a starting point to continue</p>
         )}
       </footer>
     </section>
