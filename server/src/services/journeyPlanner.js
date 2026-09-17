@@ -135,11 +135,45 @@ function buildTravelLookup(routeEdges = []) {
   return lookup;
 }
 
+function coordinatesOf(value) {
+  const coordinates = value?.location?.coordinates || value?.coordinates;
+  if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
+  const [longitude, latitude] = coordinates.map(Number);
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
+  return [longitude, latitude];
+}
+
+function straightLineMeters(from, to) {
+  const fromCoordinates = coordinatesOf(from);
+  const toCoordinates = coordinatesOf(to);
+  if (!fromCoordinates || !toCoordinates) return null;
+  const radians = value => value * Math.PI / 180;
+  const [fromLongitude, fromLatitude] = fromCoordinates;
+  const [toLongitude, toLatitude] = toCoordinates;
+  const latitudeDelta = radians(toLatitude - fromLatitude);
+  const longitudeDelta = radians(toLongitude - fromLongitude);
+  const a = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(fromLatitude)) * Math.cos(radians(toLatitude))
+    * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 function travelMinutes(fromPlace, toPlace, lookup, warnings) {
   if (!fromPlace) return 0;
-  const known = lookup.get(edgeKey(id(fromPlace.id ?? fromPlace._id), id(toPlace.id ?? toPlace._id)));
+  const fromId = id(fromPlace.id ?? fromPlace._id);
+  const toId = id(toPlace.id ?? toPlace._id);
+  const known = fromId && toId ? lookup.get(edgeKey(fromId, toId)) : null;
   if (Number.isInteger(known)) return known;
-  warnings.add(`Travel time between ${fromPlace.slug} and ${toPlace.slug} is estimated because route data is missing.`);
+
+  const distance = straightLineMeters(fromPlace, toPlace);
+  if (Number.isFinite(distance)) {
+    const fromLabel = fromPlace.slug || 'the selected start';
+    const toLabel = toPlace.slug || 'the selected destination';
+    warnings.add(`Travel time between ${fromLabel} and ${toLabel} is estimated from coordinates because route data is missing.`);
+    return Math.max(1, Math.ceil(distance / 70));
+  }
+
+  warnings.add(`Travel time between ${fromPlace.slug || 'the selected start'} and ${toPlace.slug || 'the next stop'} is estimated because route data is missing.`);
   return DEFAULT_TRAVEL_MINUTES;
 }
 
@@ -149,7 +183,70 @@ function scorePlace(place, preferences) {
   return categoryScore * 3 + interestScore;
 }
 
+function coordinateRouteCost(places, start, destination) {
+  const points = [start, ...places, destination].filter(Boolean);
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const distance = straightLineMeters(points[index - 1], points[index]);
+    if (!Number.isFinite(distance)) return Number.POSITIVE_INFINITY;
+    total += distance;
+  }
+  return total;
+}
+
+function orderBySelectedEndpoints(places, start, destination) {
+  const remaining = [...places].sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
+  const ordered = [];
+  let current = start;
+
+  while (remaining.length) {
+    let bestIndex = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const distance = straightLineMeters(current, remaining[index]);
+      if (distance < bestDistance || (distance === bestDistance && remaining[index].slug.localeCompare(remaining[bestIndex].slug) < 0)) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    }
+    current = remaining[bestIndex];
+    ordered.push(remaining.splice(bestIndex, 1)[0]);
+  }
+
+  // Improve the nearest-neighbour result while keeping the selected start and
+  // destination fixed. This prevents a stop near the finish being visited early.
+  let improved = true;
+  while (improved) {
+    improved = false;
+    const currentCost = coordinateRouteCost(ordered, start, destination);
+    for (let left = 0; left < ordered.length - 1 && !improved; left += 1) {
+      for (let right = left + 1; right < ordered.length; right += 1) {
+        const candidate = [
+          ...ordered.slice(0, left),
+          ...ordered.slice(left, right + 1).reverse(),
+          ...ordered.slice(right + 1),
+        ];
+        if (coordinateRouteCost(candidate, start, destination) + 0.5 < currentCost) {
+          ordered.splice(0, ordered.length, ...candidate);
+          improved = true;
+          break;
+        }
+      }
+    }
+  }
+  return ordered;
+}
+
 function orderPlaces(places, routeLookup, warnings, preferences) {
+  const start = preferences.startCoordinates;
+  const destination = preferences.destinationCoordinates;
+  const canUseSelectedEndpoints = start
+    && destination
+    && places.every(place => coordinatesOf(place));
+
+  if (canUseSelectedEndpoints) {
+    return orderBySelectedEndpoints(places, start, destination);
+  }
   if (places.length && places.every(place => Number.isInteger(place.routeOrder))) {
     return [...places].sort((a, b) => a.routeOrder - b.routeOrder);
   }
@@ -172,10 +269,7 @@ function orderPlaces(places, routeLookup, warnings, preferences) {
     }
     ordered.push(remaining.splice(bestIndex, 1)[0]);
   }
-  return ordered.sort((a, b) => {
-    if (preferences.pace === 'intensive') return 0;
-    return 0;
-  });
+  return ordered;
 }
 
 export function planJourney(preferencesInput, { places = [], routeEdges = [] } = {}) {
@@ -208,14 +302,16 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
   let totalMinutes = 0;
   let travelMinutesTotal = 0;
   let costTotal = 0;
-  let previous = null;
+  let previous = preferences.startCoordinates;
+  const destination = preferences.destinationCoordinates;
 
   for (const place of orderedCandidates) {
     const travel = travelMinutes(previous, place, routeLookup, warnings);
     const cost = Number.isInteger(place.costMinor) ? place.costMinor : 0;
     const wouldTime = totalMinutes + travel + place.visitMinutesEstimate;
+    const destinationTravel = destination ? travelMinutes(place, destination, routeLookup, warnings) : 0;
     const wouldCost = costTotal + cost;
-    if (wouldTime > timeLimit) {
+    if (wouldTime + destinationTravel > timeLimit) {
       unmetPreferences.add(`Not enough available time for ${place.slug}`);
       continue;
     }
@@ -244,6 +340,12 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
     travelMinutesTotal += travel;
     costTotal = wouldCost;
     previous = place;
+  }
+
+  if (orderedStops.length && destination) {
+    const destinationTravel = travelMinutes(previous, destination, routeLookup, warnings);
+    totalMinutes += destinationTravel;
+    travelMinutesTotal += destinationTravel;
   }
 
   if (!orderedStops.length && matched.length) warnings.add('Preferences matched places, but time or budget constraints prevented adding a stop.');
