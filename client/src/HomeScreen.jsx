@@ -64,6 +64,7 @@ const places = [
 
 export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate }) {
   const [activeTheme, setActiveTheme] = useState(null);
+  const [pendingJourney, setPendingJourney] = useState(null);
   const activeProgress = journeyProgress(currentJourney);
   const hasJourney = activeProgress.total > 0;
 
@@ -138,7 +139,7 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
       </div>
 
       <div className="journey-list">
-        {journeys.map((journey) => <JourneyCard key={journey.slug} journey={journey} onClick={() => onOpenJourneyTemplate?.(journey)} />)}
+        {journeys.map((journey) => <JourneyCard key={journey.slug} journey={journey} onClick={() => setPendingJourney(journey)} />)}
       </div>
 
       <div className="home-section home-section--nearby">
@@ -154,6 +155,18 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
         </svg>
         <p>QUDSPATH · JERUSALEM</p>
       </footer>
+
+      {pendingJourney && (
+        <ConfirmJourneyDialog
+          journey={pendingJourney}
+          onCancel={() => setPendingJourney(null)}
+          onConfirm={() => {
+            const selected = pendingJourney;
+            setPendingJourney(null);
+            onOpenJourneyTemplate?.(selected);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -194,6 +207,29 @@ function JourneyCard({ journey, onClick }) {
       <span className="journey-card__arabic" lang="ar">{journey.arabic}</span>
       <span className="journey-card__meta"><span>{journey.meta}</span><span>{journey.duration}</span></span>
     </button>
+  );
+}
+
+function ConfirmJourneyDialog({ journey, onCancel, onConfirm }) {
+  return (
+    <div className="journey-confirm-overlay" role="presentation">
+      <button type="button" className="journey-confirm-backdrop" aria-label="Cancel journey selection" onClick={onCancel} />
+      <section className="journey-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="journey-confirm-title">
+        <span className="journey-confirm-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" />
+            <path d="M9 3v15M15 6v15" />
+          </svg>
+        </span>
+        <p className="stop-label">تثبيت الرحلة</p>
+        <h2 id="journey-confirm-title">هل أنت متأكد من تثبيت هذه الرحلة؟</h2>
+        <p>سيتم اعتماد رحلة <strong>{journey.title}</strong> كرحلة جديدة يمكنك متابعتها من صفحة Journey.</p>
+        <div className="journey-confirm-actions">
+          <button type="button" className="builder-continue builder-continue--final pressable" onClick={onConfirm}>تثبيت الرحلة</button>
+          <button type="button" className="updated-secondary pressable" onClick={onCancel}>إلغاء</button>
+        </div>
+      </section>
+    </div>
   );
 }
 

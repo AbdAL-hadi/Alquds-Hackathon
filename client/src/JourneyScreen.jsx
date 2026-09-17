@@ -104,6 +104,7 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
   const progress = journey?.progress || { currentStopIndex: 0, visitedStops: [], skippedStops: [] };
   const [expanded, setExpanded] = useState(null);
   const [selectedPlace, setSelectedPlace] = useState(null);
+  const [pendingCancelJourney, setPendingCancelJourney] = useState(null);
   const routeStops = stops.map((stop, index) => normalizeJourneyStop(stop, index, progress));
   const fallbackGeometry = journey?.fallbackGeometry || buildFallbackGeometry(stops);
   const completed = routeStops.filter(stop => stop.state === 'done').length;
@@ -151,7 +152,7 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
                 const selected = await onSelectJourney?.(item.id, 'journey');
                 if (selected) onContinue?.(selected);
               }}
-              onCancel={() => onCancelJourney?.(item.id)}
+              onCancel={() => setPendingCancelJourney(item)}
             />
           ))}
         </div>
@@ -207,9 +208,7 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
               type="button"
               className="updated-secondary updated-secondary--danger pressable"
               disabled={cancelingJourneyId === journey.id}
-              onClick={() => {
-                if (window.confirm('Cancel this journey? It will be archived and will no longer be active.')) onCancelJourney?.(journey.id);
-              }}
+              onClick={() => setPendingCancelJourney(journey)}
             >
               {cancelingJourneyId === journey.id ? AR_CANCELING : AR_CANCEL}
             </button>
@@ -217,6 +216,17 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
         </>
       )}
 
+      {pendingCancelJourney && (
+        <CancelJourneyDialog
+          journey={pendingCancelJourney}
+          canceling={cancelingJourneyId === pendingCancelJourney.id}
+          onDismiss={() => setPendingCancelJourney(null)}
+          onConfirm={async () => {
+            await onCancelJourney?.(pendingCancelJourney.id);
+            setPendingCancelJourney(null);
+          }}
+        />
+      )}
       {selectedPlace && (
         <PlaceDetailsSheet
           placeId={selectedPlace.placeId}
@@ -232,6 +242,34 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
   );
 }
 
+function CancelJourneyDialog({ journey, canceling, onDismiss, onConfirm }) {
+  return (
+    <div className="journey-confirm-overlay" role="presentation">
+      <button type="button" className="journey-confirm-backdrop" aria-label="Close cancel journey confirmation" onClick={canceling ? undefined : onDismiss} />
+      <section className="journey-confirm-dialog journey-confirm-dialog--danger" role="dialog" aria-modal="true" aria-labelledby="cancel-journey-title">
+        <span className="journey-confirm-icon journey-confirm-icon--danger" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h18" />
+            <path d="M8 6V4h8v2" />
+            <path d="M19 6l-1 14H6L5 6" />
+            <path d="M10 11v5M14 11v5" />
+          </svg>
+        </span>
+        <p className="stop-label">إلغاء الرحلة</p>
+        <h2 id="cancel-journey-title">هل أنت متأكد من إلغاء الرحلة؟</h2>
+        <p>سيتم أرشفة رحلة <strong>{journeyTitle(journey)}</strong> ولن تبقى رحلة نشطة. يمكنك إنشاء أو اختيار رحلة أخرى بعد ذلك.</p>
+        <div className="journey-confirm-actions">
+          <button type="button" className="updated-secondary updated-secondary--danger pressable" onClick={onConfirm} disabled={canceling}>
+            {canceling ? AR_CANCELING : 'تأكيد الإلغاء'}
+          </button>
+          <button type="button" className="builder-continue builder-continue--final pressable" onClick={onDismiss} disabled={canceling}>
+            الاحتفاظ بالرحلة
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
 function JourneySummaryCard({ summary, selected, canceling, onSelect, onContinue, onCancel }) {
   const completed = summary.completedStopsCount ?? ((summary.visitedStopsCount || 0) + (summary.skippedStopsCount || 0));
   const total = summary.stopsCount || 0;
@@ -250,9 +288,7 @@ function JourneySummaryCard({ summary, selected, canceling, onSelect, onContinue
       </button>
       <div className="journey-summary-card__actions">
         <button type="button" className="pressable" disabled={!canContinue} onClick={onContinue}>{action}</button>
-        <button type="button" className="pressable" disabled={canceling} onClick={() => {
-          if (window.confirm('Cancel this journey? It will be archived and will no longer be active.')) onCancel();
-        }}>{canceling ? AR_CANCELING : AR_CANCEL}</button>
+        <button type="button" className="pressable" disabled={canceling} onClick={onCancel}>{canceling ? AR_CANCELING : AR_CANCEL}</button>
       </div>
     </article>
   );

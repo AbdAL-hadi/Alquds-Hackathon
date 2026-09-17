@@ -17,7 +17,10 @@ test('Home cards carry stable journey and place identifiers', () => {
 });
 
 test('curated journeys open the saved journey overview while Build My Journey keeps the builder', () => {
-  assert.match(home, /onOpenJourneyTemplate\?\.\(journey\)/);
+  assert.match(home, /setPendingJourney\(journey\)/);
+  assert.match(home, /ConfirmJourneyDialog/);
+  assert.match(home, /هل أنت متأكد من تثبيت هذه الرحلة؟/);
+  assert.match(home, /onOpenJourneyTemplate\?\.\(selected\)/);
   assert.match(main, /onOpenJourneyTemplate=\{openCuratedJourney\}/);
   assert.match(main, /const openCuratedJourney = async/);
   assert.match(main, /saveJourney\(\{[\s\S]*datasetVersion: 'real-v1'/);

@@ -537,7 +537,7 @@ button:focus-visible {
 
 .builder-screen {
   display: flex;
-  min-height: 100%;
+  min-height: 100dvh;
   flex-direction: column;
   background: var(--color-ivory);
 }
@@ -631,7 +631,7 @@ button:focus-visible {
 
 .builder-content {
   flex: 1;
-  padding: 32px 20px 120px;
+  padding: 32px 20px calc(178px + var(--bottom-nav-height));
 }
 
 .builder-title-block {
@@ -929,11 +929,16 @@ button:focus-visible {
 }
 
 .builder-footer {
-  position: sticky;
+  position: fixed;
+  right: auto;
   bottom: var(--bottom-nav-height);
+  left: 50%;
+  z-index: 1500;
+  width: min(100%, 390px);
   padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(28,36,33,.08);
   background: var(--color-ivory);
+  transform: translateX(-50%);
 }
 
 .builder-continue {
@@ -2249,7 +2254,7 @@ button:focus-visible {
 }
 
 .overview-content {
-  padding: 20px 20px 140px;
+  padding: 20px 20px calc(178px + var(--bottom-nav-height));
 }
 
 .overview-summary {
@@ -5123,7 +5128,7 @@ button:focus-visible {
 
 .journey-tab {
   min-height: 100dvh;
-  padding: 52px 0 96px;
+  padding: 52px 0 calc(196px + var(--bottom-nav-height));
   background: var(--color-ivory);
 }
 
@@ -5457,14 +5462,83 @@ button:focus-visible {
 }
 
 .journey-tab-actions {
-  position: sticky;
+  position: fixed;
+  right: auto;
   bottom: var(--bottom-nav-height);
+  left: 50%;
+  z-index: 38;
   display: flex;
+  width: min(100%, 390px);
   flex-direction: column;
   gap: 8px;
   padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(28,36,33,.08);
   background: var(--color-ivory);
+  transform: translateX(-50%);
+}
+
+.journey-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.journey-confirm-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(13,41,36,.48);
+}
+
+.journey-confirm-dialog {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(100%, 390px);
+  gap: 12px;
+  padding: 18px 20px calc(18px + env(safe-area-inset-bottom, 0px));
+  border-radius: 22px 22px 0 0;
+  color: var(--color-text);
+  background: var(--color-ivory);
+  box-shadow: 0 -16px 36px rgba(13,41,36,.22);
+}
+
+.journey-confirm-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid rgba(184,138,68,.28);
+  border-radius: 12px;
+  color: var(--color-gold);
+  background: rgba(184,138,68,.1);
+}
+
+.journey-confirm-dialog h2 {
+  margin: 0;
+  color: var(--color-green-primary);
+  font-size: 22px;
+  line-height: 1.18;
+}
+
+.journey-confirm-dialog p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.journey-confirm-dialog p strong {
+  color: var(--color-text);
+}
+
+.journey-confirm-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .journey-collection {
@@ -5701,7 +5775,7 @@ button:focus-visible {
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 40;
+  z-index: 2000;
   display: flex;
   min-height: 72px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -5848,9 +5922,45 @@ button:focus-visible {
 }
 
 .manual-map-picker {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
   display: grid;
   gap: 8px;
-  margin-top: 12px;
+  overflow: hidden;
+  margin: 12px 0 calc(104px + var(--bottom-nav-height));
+  border: 1px solid rgba(28,36,33,.08);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.manual-map-picker .map-panel {
+  z-index: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.manual-map-picker .leaflet-panel-map {
+  position: relative;
+  z-index: 0;
+  height: min(220px, 34dvh);
+  min-height: 180px;
+}
+.map-boundary-label {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  padding: 5px 8px;
+  border: 1px solid rgba(183,70,58,.22);
+  border-radius: 999px;
+  color: #8f3028;
+  background: rgba(255,255,255,.9);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  pointer-events: none;
 }
 
 .manual-map-picker p,
@@ -7026,4 +7136,89 @@ button:focus-visible {
   background: #fff;
   font-size: 18px;
   line-height: 1;
+}
+
+.overview-footer {
+  position: fixed;
+  right: auto;
+  bottom: var(--bottom-nav-height);
+  left: 50%;
+  z-index: 38;
+  width: min(100%, 390px);
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--color-ivory);
+  transform: translateX(-50%);
+}
+
+.adjust-route-screen {
+  min-height: 100dvh;
+  padding: 52px 0 calc(162px + var(--bottom-nav-height));
+  background: var(--color-ivory);
+}
+
+.adjust-route-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px 18px;
+}
+
+.adjust-route-header h1 {
+  margin: 2px 0 0;
+  color: var(--color-green-primary);
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.adjust-route-content {
+  padding: 0 20px;
+}
+
+.adjust-route-intro {
+  margin: 0 0 16px;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.adjust-route-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(28,36,33,.08);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(13,41,36,.06);
+}
+
+.adjust-route-card p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.adjust-route-footer {
+  position: fixed;
+  right: auto;
+  bottom: var(--bottom-nav-height);
+  left: 50%;
+  z-index: 38;
+  display: grid;
+  width: min(100%, 390px);
+  gap: 8px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(28,36,33,.08);
+  background: var(--color-ivory);
+  transform: translateX(-50%);
+}
+
+.journey-confirm-dialog--danger {
+  border-top: 4px solid rgba(183,70,58,.72);
+}
+
+.journey-confirm-icon--danger {
+  color: #b7463a;
+  border-color: rgba(183,70,58,.24);
+  background: rgba(183,70,58,.09);
 }

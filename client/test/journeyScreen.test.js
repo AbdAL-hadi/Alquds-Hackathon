@@ -45,7 +45,10 @@ test('JourneyScreen renders real journey summaries and blocks archived continuat
   assert.match(source, /summary\.nextStopName/);
   assert.match(source, /onSelectJourney\?\.?\(item\.id/);
   assert.match(source, /visibleJourneys = journeys\.filter\(item => item\.status !== 'archived'\)/);
-  assert.match(source, /window\.confirm\('Cancel this journey\?/);
+  assert.match(source, /CancelJourneyDialog/);
+  assert.match(source, /pendingCancelJourney/);
+  assert.match(source, /هل أنت متأكد من إلغاء الرحلة؟/);
+  assert.doesNotMatch(source, /window\\.confirm/);
 });
 
 test('JourneyScreen has separate loading, empty, error, and ready states', () => {
@@ -92,6 +95,8 @@ test('BottomNav is shared, fixed, and leaves room for journey content', () => {
   assert.match(mainSource, /view\.startsWith\('builder'\)/);
   assert.match(styles, /\.bottom-nav\s*\{[\s\S]*position: absolute;[\s\S]*bottom: 0;/);
   assert.match(styles, /\.screen-scroll\s*\{[\s\S]*padding-bottom: calc\(var\(--bottom-nav-height\)/);
+  assert.match(styles, /\.builder-content\s*\{[\s\S]*padding: 32px 20px calc\(178px \+ var\(--bottom-nav-height\)\)/);
+  assert.match(styles, /\.builder-footer\s*\{[\s\S]*position: fixed;[\s\S]*bottom: var\(--bottom-nav-height\)/);
   assert.match(styles, /\.journey-tab-actions\s*\{[\s\S]*bottom: var\(--bottom-nav-height\)/);
 });
 
