@@ -63,3 +63,42 @@ test('planner orders nearby stops and calculates travel time from route data', (
   assert.equal(plan.orderedStops[2].travelFromPreviousMinutesEstimate, 8);
   assert.equal(plan.estimatedWalkingTravelMinutes, 22);
 });
+
+
+test('planner uses selected start and destination coordinates instead of a fixed route order', () => {
+  const endpointPlaces = [
+    {
+      ...places[0],
+      id: '000000000000000000000011',
+      slug: 'near-start',
+      routeOrder: 3,
+      location: { type: 'Point', coordinates: [35.001, 31] },
+    },
+    {
+      ...places[1],
+      id: '000000000000000000000012',
+      slug: 'middle',
+      routeOrder: 2,
+      location: { type: 'Point', coordinates: [35.005, 31] },
+    },
+    {
+      ...places[0],
+      id: '000000000000000000000013',
+      slug: 'near-destination',
+      routeOrder: 1,
+      location: { type: 'Point', coordinates: [35.009, 31] },
+    },
+  ];
+  const plan = planJourney({
+    ...basePreferences,
+    startLocation: 'Selected start',
+    startCoordinates: { longitude: 35, latitude: 31 },
+    destinationCoordinates: { longitude: 35.01, latitude: 31 },
+    availableHours: 4,
+  }, { places: endpointPlaces, routeEdges: [] });
+
+  assert.deepEqual(plan.orderedStops.map(stop => stop.slug), ['near-start', 'middle', 'near-destination']);
+  assert(plan.orderedStops[0].travelFromPreviousMinutesEstimate > 0);
+  assert(plan.estimatedWalkingTravelMinutes > plan.orderedStops
+    .reduce((total, stop) => total + stop.travelFromPreviousMinutesEstimate, 0));
+});
