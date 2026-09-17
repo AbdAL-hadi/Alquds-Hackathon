@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 const FILTERS = ['All', 'History', 'Culture', 'Food', 'Markets', 'Architecture', 'Heritage', 'Nearby'];
 
@@ -11,11 +11,13 @@ const PLACES = [
   ['hummus', 'Abu Shukri', 'Food', '25 min', 'A familiar Old City food stop, best before the lunch rush.', '', ''],
 ];
 
-export default function ExploreScreen({ onViewPlace }) {
-  const [filter, setFilter] = useState('All');
+export default function ExploreScreen({ onViewPlace, initialFilter = 'All' }) {
+  const [filter, setFilter] = useState(initialFilter);
   const [mode, setMode] = useState('list');
   const [query, setQuery] = useState('');
   const [added, setAdded] = useState([]);
+
+  useEffect(() => setFilter(initialFilter), [initialFilter]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();

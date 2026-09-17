@@ -461,9 +461,14 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 14px;
+  width: 100%;
   min-height: 76px;
   padding: 12px 0;
+  border: 0;
   border-bottom: 1px solid rgba(28,36,33,.07);
+  color: inherit;
+  background: transparent;
+  text-align: left;
 }
 
 .nearby-place:last-child {
@@ -5951,6 +5956,50 @@ button:focus-visible {
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.feed-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: -4px 0 18px;
+  padding: 4px;
+  border: 1px solid rgba(28,36,33,.08);
+  border-radius: 13px;
+  background: #ece4d7;
+  direction: rtl;
+}
+
+.feed-mode-switch button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.feed-mode-switch button[aria-selected='true'] {
+  color: #fff;
+  background: var(--color-green-primary);
+  box-shadow: 0 4px 12px rgba(13,41,36,.12);
+}
+
+.feed-explore {
+  direction: ltr;
+}
+
+.feed-explore .explore-screen {
+  min-height: auto;
+  padding-bottom: 0;
+  background: transparent;
+}
+
+.feed-explore .explore-header,
+.feed-explore .explore-list {
+  padding-right: 0;
+  padding-left: 0;
 }
 
 .feed-list {

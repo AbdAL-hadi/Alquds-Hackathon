@@ -14,9 +14,44 @@ const themes = [
   ['Food & Craft', 12],
 ];
 
+const themeFilters = {
+  'Sacred Sites': 'Heritage',
+  Markets: 'Markets',
+  History: 'History',
+  'Food & Craft': 'Food',
+};
+
 const journeys = [
-  { title: 'Old City Circuit', arabic: 'دورة البلد القديم', meta: '4 quarters · 3.2 km', duration: '3–4 hrs', img: STONE_IMG, stops: 5 },
-  { title: 'Sufi Pathways', arabic: 'مسالك صوفية', meta: 'Muslim Quarter', duration: '2 hrs', img: ALLEY_IMG, stops: 7 },
+  {
+    title: 'Old City Circuit',
+    arabic: 'دورة البلد القديم',
+    meta: '4 quarters · 3.2 km',
+    duration: '3–4 hrs',
+    img: STONE_IMG,
+    stops: 5,
+    template: {
+      availableHours: 4,
+      startLocation: 'Damascus Gate',
+      startCoordinates: { longitude: 35.22962, latitude: 31.78212 },
+      selectedInterestIds: ['history', 'markets', 'architecture'],
+      interests: ['history', 'culture', 'walking'],
+    },
+  },
+  {
+    title: 'Sufi Pathways',
+    arabic: 'مسالك صوفية',
+    meta: 'Muslim Quarter',
+    duration: '2 hrs',
+    img: ALLEY_IMG,
+    stops: 7,
+    template: {
+      availableHours: 2,
+      startLocation: 'Damascus Gate',
+      startCoordinates: { longitude: 35.22962, latitude: 31.78212 },
+      selectedInterestIds: ['islamic', 'hidden', 'culture'],
+      interests: ['spirituality', 'history', 'culture', 'walking'],
+    },
+  },
 ];
 
 const places = [
@@ -25,9 +60,10 @@ const places = [
   { name: 'Dome of the Rock', district: 'Al-Haram Al-Sharif', duration: '12 min', img: DOME_IMG, access: 'Unverified', status: 'unknown' },
 ];
 
-export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder }) {
+export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate }) {
   const [activeTheme, setActiveTheme] = useState(null);
   const activeProgress = journeyProgress(currentJourney);
+  const hasJourney = activeProgress.total > 0;
 
   return (
     <section className="home-screen">
@@ -36,12 +72,12 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder 
         <div className="hero__overlay" />
 
         <div className="hero__actions">
-          <button type="button" className="icon-button pressable" aria-label="Notifications">
+          <button type="button" className="icon-button pressable" aria-label="Open community feed" onClick={() => onNavigate('feed')}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
             </svg>
           </button>
-          <button type="button" className="icon-button icon-button--profile pressable" aria-label="Profile — Nour Mansour">NM</button>
+          <button type="button" className="icon-button icon-button--profile pressable" aria-label="Open profile" onClick={() => onNavigate('profile')}>NM</button>
         </div>
 
         <div className="hero__content">
@@ -65,13 +101,13 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder 
         </div>
       </header>
 
-      <button type="button" className="active-journey pressable" onClick={() => onNavigate('journey')} aria-label={`Continue active journey: ${activeProgress.title}`}>
-        <span className="progress-ring"><span>{activeProgress.completed}/{activeProgress.total}</span></span>
+      <button type="button" className="active-journey pressable" onClick={() => hasJourney ? onNavigate('journey') : onStartBuilder()} aria-label={hasJourney ? `Continue active journey: ${activeProgress.title}` : 'Plan your first journey'}>
+        <span className="progress-ring"><span>{hasJourney ? `${activeProgress.completed}/${activeProgress.total}` : 'Start'}</span></span>
         <span className="active-journey__copy">
-          <strong>{activeProgress.title}</strong>
-          <small>{activeProgress.nextStop || 'Plan your next Jerusalem stop'} · next stop</small>
+          <strong>{hasJourney ? activeProgress.title : 'No active journey yet'}</strong>
+          <small>{hasJourney ? `${activeProgress.nextStop || 'Plan your next Jerusalem stop'} · next stop` : 'Build a route that matches your time and interests'}</small>
         </span>
-        <span className="active-journey__link">Continue <span aria-hidden="true">›</span></span>
+        <span className="active-journey__link">{hasJourney ? 'Continue' : 'Plan'} <span aria-hidden="true">›</span></span>
       </button>
 
       <div className="home-section">
@@ -85,7 +121,10 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder 
                 type="button"
                 className={`theme-chip pressable${selected ? ' theme-chip--selected' : ''}`}
                 aria-pressed={selected}
-                onClick={() => setActiveTheme(selected ? null : label)}
+                onClick={() => {
+                  setActiveTheme(label);
+                  onExploreTheme?.(themeFilters[label] || 'All');
+                }}
               >
                 {label} <span>{count}</span>
               </button>
@@ -97,12 +136,12 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder 
       </div>
 
       <div className="journey-list">
-        {journeys.map((journey) => <JourneyCard key={journey.title} journey={journey} onClick={() => onNavigate('journey')} />)}
+        {journeys.map((journey) => <JourneyCard key={journey.title} journey={journey} onClick={() => onOpenJourneyTemplate?.(journey.template)} />)}
       </div>
 
       <div className="home-section home-section--nearby">
         <SectionHeader title="Near you now" action="Map view" onClick={() => onNavigate('explore')} />
-        {places.map((place) => <NearbyPlace key={place.name} place={place} />)}
+        {places.map((place) => <NearbyPlace key={place.name} place={place} onClick={onViewPlace} />)}
       </div>
 
       <footer className="home-footer">
@@ -156,15 +195,15 @@ function JourneyCard({ journey, onClick }) {
   );
 }
 
-function NearbyPlace({ place }) {
+function NearbyPlace({ place, onClick }) {
   const symbol = { full: '✓', partial: '⚠', unknown: '?' }[place.status];
   return (
-    <article className="nearby-place">
+    <button type="button" className="nearby-place pressable" onClick={onClick} aria-label={`Open ${place.name}`}>
       <img src={place.img} alt="" loading="lazy" />
       <div>
         <p><strong>{place.name}</strong><span>{place.duration}</span></p>
         <p><span>{place.district}</span><small className={`access access--${place.status}`}>{symbol} {place.access}</small></p>
       </div>
-    </article>
+    </button>
   );
 }

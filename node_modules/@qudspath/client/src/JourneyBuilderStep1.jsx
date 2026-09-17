@@ -27,11 +27,25 @@ const DEST_OPTIONS = [
 
 const TIME_HOURS = Object.freeze({ '1-2h': 2, half: 4, full: 8, '2plus': 12 });
 
-export default function JourneyBuilderStep1({ onBack, onContinue }) {
-  const [timeOption, setTimeOption] = useState(null);
+function timeOptionFromHours(hours) {
+  if (hours === 2) return '1-2h';
+  if (hours === 4) return 'half';
+  if (hours === 8) return 'full';
+  if (hours === 12) return '2plus';
+  return null;
+}
+
+function startOptionFromLocation(location = '') {
+  if (location === 'Damascus Gate') return 'damascus';
+  if (location === 'Jaffa Gate') return 'jaffa';
+  return null;
+}
+
+export default function JourneyBuilderStep1({ onBack, onContinue, initialData = {} }) {
+  const [timeOption, setTimeOption] = useState(timeOptionFromHours(initialData.availableHours));
   const [customHours, setCustomHours] = useState(3);
-  const [startOption, setStartOption] = useState(null);
-  const [startCoordinates, setStartCoordinates] = useState(null);
+  const [startOption, setStartOption] = useState(startOptionFromLocation(initialData.startLocation));
+  const [startCoordinates, setStartCoordinates] = useState(initialData.startCoordinates || null);
   const [locationState, setLocationState] = useState({ status: 'idle', message: '', accuracyMeters: null });
   const [hasDestination, setHasDestination] = useState(false);
   const [destination, setDestination] = useState(null);

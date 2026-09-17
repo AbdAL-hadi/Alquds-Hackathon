@@ -45,9 +45,21 @@ const STOPS = [
   },
 ];
 
+const ADJUST_OPTIONS = [
+  'Make it shorter',
+  'Less walking',
+  'Add a rest stop',
+  'More food stops',
+  'More sacred sites',
+  'Avoid stairs where possible',
+];
+
 export default function JourneyOverview({ journey, onBack, onAdjust, onStart, onNavigateToPlace }) {
   const [openStop, setOpenStop] = useState(null);
   const [selectedPlace, setSelectedPlace] = useState(null);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [selectedAdjustment, setSelectedAdjustment] = useState(ADJUST_OPTIONS[0]);
+  const [extraMinutes, setExtraMinutes] = useState(30);
   const stops = journey?.orderedStops?.length ? journey.orderedStops : STOPS.map((stop) => ({
     placeId: String(stop.num),
     slug: stop.name,
@@ -107,10 +119,51 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
           <PlayIcon />
           Start Journey
         </button>
-        <button type="button" className="overview-adjust pressable" onClick={onAdjust}>
-          Adjust preferences
+        <button type="button" className="overview-adjust pressable" onClick={() => setAdjustOpen(true)}>
+          Adjust route
         </button>
       </footer>
+      {adjustOpen && (
+        <div className="sheet-layer">
+          <button className="sheet-backdrop" type="button" aria-label="Close route adjustments" onClick={() => setAdjustOpen(false)} />
+          <section className="adjust-sheet" role="dialog" aria-modal="true" aria-label="Adjust your route">
+            <span className="sheet-handle" />
+            <h2>Adjust this route</h2>
+            <p>We’ll keep the main idea and update the route around your new preference.</p>
+            <div className="reason-list">
+              {ADJUST_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={selectedAdjustment === option ? 'reason-row reason-row--active pressable' : 'reason-row pressable'}
+                  onClick={() => setSelectedAdjustment(option)}
+                >
+                  <span>{option}</span>
+                  <i />
+                </button>
+              ))}
+            </div>
+            <div className="time-stepper">
+              <button type="button" onClick={() => setExtraMinutes(Math.max(15, extraMinutes - 15))}>-</button>
+              <strong>{extraMinutes} minutes</strong>
+              <button type="button" onClick={() => setExtraMinutes(Math.min(180, extraMinutes + 15))}>+</button>
+            </div>
+            <button
+              type="button"
+              className="builder-continue builder-continue--final pressable"
+              onClick={() => {
+                setAdjustOpen(false);
+                onAdjust?.({ reason: selectedAdjustment, extraMinutes });
+              }}
+            >
+              Update route preview
+            </button>
+            <button type="button" className="sheet-cancel pressable" onClick={() => setAdjustOpen(false)}>
+              Keep current route
+            </button>
+          </section>
+        </div>
+      )}
       {selectedPlace && (
         <PlaceDetailsSheet
           placeId={selectedPlace.placeId}

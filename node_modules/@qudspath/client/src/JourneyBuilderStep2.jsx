@@ -5,8 +5,8 @@ const IMG_ISLAMIC = 'https://images.unsplash.com/photo-1529079875474-0a66a1f176d
 const IMG_CHRISTIAN = 'https://images.unsplash.com/photo-1596444432842-723031d5d7bd?w=600&h=340&fit=crop&auto=format';
 const IMG_MARKETS = 'https://images.unsplash.com/photo-1506972905718-359e73c4c49a?w=700&h=300&fit=crop&crop=center&auto=format';
 
-export default function JourneyBuilderStep2({ onBack, onContinue }) {
-  const [selected, setSelected] = useState([]);
+export default function JourneyBuilderStep2({ onBack, onContinue, initialSelected = [] }) {
+  const [selected, setSelected] = useState(initialSelected);
   const count = selected.length;
   const canContinue = count > 0;
 

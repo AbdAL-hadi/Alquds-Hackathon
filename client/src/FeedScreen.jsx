@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createFeedPost, deleteFeedPost, getFeed } from './feedApi.js';
+import ExploreScreen from './ExploreScreen.jsx';
 import { decodeLegacyUnicode, localizedValue } from './services/text.js';
 
 const FEED_LIMIT = 10;
@@ -8,6 +9,8 @@ const AR_AUTH_REQUIRED = '\u064a\u062c\u0628 \u062a\u0633\u062c\u064a\u0644 \u06
 const AR_GENERIC_ERROR = '\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0645\u0646\u0634\u0648\u0631\u0627\u062a.';
 const AR_RETRY = '\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629';
 const AR_FEED_SUBTITLE = '\u0635\u0648\u0631 \u0645\u0646 \u0631\u062d\u0644\u0627\u062a \u0627\u0644\u0642\u062f\u0633';
+const AR_EXPLORE_SUBTITLE = '\u0627\u0643\u062a\u0634\u0641 \u0623\u0645\u0627\u0643\u0646 \u0648\u0642\u0635\u0635 \u0627\u0644\u0642\u062f\u0633';
+const AR_COMMUNITY = '\u0627\u0644\u0645\u062c\u062a\u0645\u0639';
 const AR_NEW_PHOTO = '\u0635\u0648\u0631\u0629 \u062c\u062f\u064a\u062f\u0629';
 const AR_LOGIN = '\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062f\u062e\u0648\u0644';
 const AR_CLOSE = '\u0625\u063a\u0644\u0627\u0642';
@@ -52,7 +55,8 @@ function formatDate(value) {
   }
 }
 
-export default function FeedScreen({ currentUser, currentJourney, onRequireAuth, openUpload = false, onUploadOpenHandled }) {
+export default function FeedScreen({ currentUser, currentJourney, onRequireAuth, onViewPlace, initialMode = 'feed', exploreFilter = 'All', openUpload = false, onUploadOpenHandled }) {
+  const [mode, setMode] = useState(initialMode);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -86,8 +90,11 @@ export default function FeedScreen({ currentUser, currentJourney, onRequireAuth,
     return () => controller.abort();
   }, []);
 
+  useEffect(() => setMode(initialMode), [initialMode]);
+
   useEffect(() => {
     if (!openUpload) return;
+    setMode('feed');
     setUploadOpen(true);
     onUploadOpenHandled?.();
   }, [openUpload]);
@@ -120,26 +127,41 @@ export default function FeedScreen({ currentUser, currentJourney, onRequireAuth,
       <header className="feed-header">
         <div>
           <p className="stop-label">QudsPath</p>
-          <h1 id="feed-title">Feed</h1>
-          <p>{AR_FEED_SUBTITLE}</p>
+          <h1 id="feed-title">{mode === 'explore' ? 'Explore' : 'Feed'}</h1>
+          <p>{mode === 'explore' ? AR_EXPLORE_SUBTITLE : AR_FEED_SUBTITLE}</p>
         </div>
-        <button type="button" className="feed-upload-button pressable" onClick={openUploader} aria-label={AR_NEW_PHOTO}>
-          <UploadIcon />
-          <span>{AR_NEW_PHOTO}</span>
-        </button>
+        {mode === 'feed' && (
+          <button type="button" className="feed-upload-button pressable" onClick={openUploader} aria-label={AR_NEW_PHOTO}>
+            <UploadIcon />
+            <span>{AR_NEW_PHOTO}</span>
+          </button>
+        )}
       </header>
 
-      {authPrompt && <div className="feed-auth-note" role="alert"><span>{AR_AUTH_REQUIRED}</span><button type="button" className="pressable" onClick={onRequireAuth}>{AR_LOGIN}</button><button type="button" className="pressable" onClick={() => setAuthPrompt(false)} aria-label={AR_CLOSE}>×</button></div>}
-      {error && <div className="feed-error" role="alert"><span>{error}</span><button type="button" className="pressable" onClick={() => loadPage(1)}>{AR_RETRY}</button></div>}
-      {loading && <p className="feed-state" role="status">{AR_LOADING}</p>}
-      {!loading && !error && !posts.length && (
-        <div className="feed-empty-state"><strong>{AR_EMPTY_TITLE}</strong><span>{AR_EMPTY_COPY}</span><button type="button" className="builder-continue builder-continue--final pressable" onClick={openUploader}>{AR_SHARE_PHOTO}</button></div>
-      )}
-      {!loading && posts.length > 0 && (
-        <div className="feed-list">
-          {posts.map(post => <FeedPostCard key={post.id} post={post} deleting={deleteId === post.id} onDelete={handleDelete} />)}
-          {hasMore && <button type="button" className="feed-load-more pressable" disabled={loadingMore} onClick={() => loadPage(page + 1, { append: true })}>{loadingMore ? AR_LOADING_MORE : AR_LOAD_MORE}</button>}
+      <div className="feed-mode-switch" role="tablist" aria-label="Feed sections">
+        <button type="button" className="pressable" role="tab" aria-selected={mode === 'feed'} onClick={() => setMode('feed')}>{AR_COMMUNITY}</button>
+        <button type="button" className="pressable" role="tab" aria-selected={mode === 'explore'} onClick={() => setMode('explore')}>Explore</button>
+      </div>
+
+      {mode === 'explore' ? (
+        <div className="feed-explore" dir="ltr">
+          <ExploreScreen onViewPlace={onViewPlace} initialFilter={exploreFilter} />
         </div>
+      ) : (
+        <>
+          {authPrompt && <div className="feed-auth-note" role="alert"><span>{AR_AUTH_REQUIRED}</span><button type="button" className="pressable" onClick={onRequireAuth}>{AR_LOGIN}</button><button type="button" className="pressable" onClick={() => setAuthPrompt(false)} aria-label={AR_CLOSE}>×</button></div>}
+          {error && <div className="feed-error" role="alert"><span>{error}</span><button type="button" className="pressable" onClick={() => loadPage(1)}>{AR_RETRY}</button></div>}
+          {loading && <p className="feed-state" role="status">{AR_LOADING}</p>}
+          {!loading && !error && !posts.length && (
+            <div className="feed-empty-state"><strong>{AR_EMPTY_TITLE}</strong><span>{AR_EMPTY_COPY}</span><button type="button" className="builder-continue builder-continue--final pressable" onClick={openUploader}>{AR_SHARE_PHOTO}</button></div>
+          )}
+          {!loading && posts.length > 0 && (
+            <div className="feed-list">
+              {posts.map(post => <FeedPostCard key={post.id} post={post} deleting={deleteId === post.id} onDelete={handleDelete} />)}
+              {hasMore && <button type="button" className="feed-load-more pressable" disabled={loadingMore} onClick={() => loadPage(page + 1, { append: true })}>{loadingMore ? AR_LOADING_MORE : AR_LOAD_MORE}</button>}
+            </div>
+          )}
+        </>
       )}
 
       {uploadOpen && <FeedUploadSheet currentJourney={currentJourney} onCancel={() => setUploadOpen(false)} onUploaded={handleUploaded} />}

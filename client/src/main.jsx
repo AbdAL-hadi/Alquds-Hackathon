@@ -31,6 +31,9 @@ import './styles.css';
 
 function App() {
   const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : 'home');
+  const [placeBackView, setPlaceBackView] = useState('explore');
+  const [feedInitialMode, setFeedInitialMode] = useState('feed');
+  const [exploreFilter, setExploreFilter] = useState('All');
   const [builderData, setBuilderData] = useState({});
   const [currentJourney, setCurrentJourney] = useState(null);
   const [navigationTargetId, setNavigationTargetId] = useState(null);
@@ -151,8 +154,21 @@ function App() {
     }
   };
 
+  const openFeedExplore = (filter = 'All') => {
+    setExploreFilter(filter);
+    setFeedInitialMode('explore');
+    setView('feed');
+  };
+
   const goTab = (tab) => {
     if (tab === 'journey') setView('journey');
+    else if (tab === 'feed') {
+      setFeedInitialMode('feed');
+      setView('feed');
+    }
+    else if (tab === 'explore') {
+      openFeedExplore();
+    }
     else if (tab === 'profile') {
       setView('profile');
       if (currentUser) void loadProfile();
@@ -177,6 +193,15 @@ function App() {
   const goHome = () => {
     window.history.replaceState(null, '', window.location.pathname);
     setView('home');
+  };
+  const openPlaceDetail = (backView = 'explore') => {
+    setPlaceBackView(backView);
+    setView('place-detail');
+  };
+  const startBuilder = (preset = {}) => {
+    setBuilderData(preset);
+    setBuilderError('');
+    setView('builder-1');
   };
   const updateBuilder = (patch) => setBuilderData((current) => ({ ...current, ...patch }));
   const createJourneyFromBuilder = async (patch = {}) => {
@@ -354,6 +379,7 @@ function App() {
   if (view === 'builder-1') {
     return renderShell(
       <JourneyBuilderStep1
+        initialData={builderData}
         onBack={() => setView('home')}
         onContinue={(data) => {
           updateBuilder(data);
@@ -366,6 +392,7 @@ function App() {
   if (view === 'builder-2') {
     return renderShell(
       <JourneyBuilderStep2
+        initialSelected={builderData.selectedInterestIds}
         onBack={() => setView('builder-1')}
         onContinue={(data) => {
           updateBuilder(data);
@@ -428,6 +455,7 @@ function App() {
         onArrive={handleArriveAtStop}
         onSkip={handleSkipStop}
         onSharePhoto={() => {
+          setFeedInitialMode('feed');
           setOpenFeedUpload(true);
           setView('feed');
         }}
@@ -450,7 +478,7 @@ function App() {
             onSelectJourney={selectJourney}
             onContinue={continueJourney}
             onCancelJourney={cancelJourney}
-            onPlanNew={() => setView('builder-1')}
+            onPlanNew={() => startBuilder()}
             onRetry={() => void loadJourneySummaries()}
             onNavigateToPlace={(place) => {
           setNavigationTargetId(place.placeId);
@@ -481,7 +509,7 @@ function App() {
       <JourneyComplete onViewPassport={() => {
         setView('profile');
         if (currentUser) void loadProfile();
-      }} onExploreMore={() => setView('builder-1')} />
+      }} onExploreMore={() => startBuilder()} />
     );
   }
 
@@ -510,26 +538,41 @@ function App() {
       <FeedScreen
         currentUser={currentUser}
         currentJourney={currentJourney}
+        initialMode={feedInitialMode}
+        exploreFilter={exploreFilter}
         openUpload={openFeedUpload}
         onUploadOpenHandled={() => setOpenFeedUpload(false)}
         onRequireAuth={() => setView('profile')}
+        onViewPlace={() => {
+          setFeedInitialMode('explore');
+          openPlaceDetail('feed');
+        }}
       />
     );
   }
 
   if (view === 'explore') {
-    return renderShell(<ExploreScreen onViewPlace={() => setView('place-detail')} />);
+    return renderShell(<ExploreScreen onViewPlace={() => openPlaceDetail('explore')} initialFilter={exploreFilter} />);
   }
 
   if (view === 'place-detail') {
-    return renderShell(<PlaceDetail onBack={() => setView('explore')} />);
+    return renderShell(<PlaceDetail onBack={() => setView(placeBackView)} />);
   }
 
   if (view === 'states') {
     return renderShell(<QudsStates onBack={goHome} />);
   }
 
-  return renderShell(<HomeScreen currentJourney={currentJourney} onNavigate={goTab} onStartBuilder={() => setView('builder-1')} />);
+  return renderShell(
+    <HomeScreen
+      currentJourney={currentJourney}
+      onNavigate={goTab}
+      onStartBuilder={() => startBuilder()}
+      onViewPlace={() => openPlaceDetail('home')}
+      onExploreTheme={(filter) => openFeedExplore(filter)}
+      onOpenJourneyTemplate={startBuilder}
+    />
+  );
 }
 
 createRoot(document.getElementById('root')).render(
