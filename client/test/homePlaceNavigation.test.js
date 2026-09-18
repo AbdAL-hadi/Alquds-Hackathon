@@ -9,6 +9,8 @@ const detail = await readFile(new URL('../src/PlaceDetail.jsx', import.meta.url)
 
 test('Home cards carry stable journey and place identifiers', () => {
   assert.match(home, /slug: 'old-city-circuit'/);
+  assert.match(home, /curatedPlaceSlugs: \[/);
+  assert.match(home, /souq-al-qattanin-cotton-merchants-market/);
   assert.match(home, /placeId: 'via-dolorosa-jerusalem'/);
   assert.match(home, /placeId: 'mahane-yehuda-market'/);
   assert.match(home, /placeId: 'dome-of-the-rock'/);
@@ -24,6 +26,8 @@ test('curated journeys open the saved journey overview while Build My Journey ke
   assert.match(main, /onOpenJourneyTemplate=\{openCuratedJourney\}/);
   assert.match(main, /const openCuratedJourney = async/);
   assert.match(main, /saveJourney\(\{[\s\S]*datasetVersion: 'real-v1'/);
+  assert.match(main, /await getJourney\(response\.data\.id, journeyIdentity\(\)\)/);
+  assert.match(main, /saved\.data\?\.orderedStops\?\.length/);
   assert.match(main, /setView\('overview'\)/);
   assert.match(main, /onStartBuilder=\{\(\) => startBuilder\(\)\}/);
 });

@@ -36,6 +36,9 @@ test('JourneyOverview sends real ordered stops and fallback geometry to Leaflet'
   assert.match(overviewSource, /function buildFallbackGeometry\(stops\)/);
   assert.doesNotMatch(overviewSource, /const\s+STOPS\s*=/);
   assert.doesNotMatch(overviewSource, /function JerusalemMap/);
+  assert.match(overviewSource, /Personalized by AI/);
+  assert.match(overviewSource, /Personalized by planner/);
+  assert.match(overviewSource, /AI unavailable - showing a reliable estimated route/);
 });
 
 test('JourneyScreen renders real journey summaries and blocks archived continuation', () => {

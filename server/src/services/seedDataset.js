@@ -14,19 +14,21 @@ export async function seedDataset(models, {
 }) {
   const { Source, Place, RouteNode, RouteEdge, Content } = models;
   await Promise.all([Source.init(), Place.init(), RouteNode.init(), RouteEdge.init(), Content.init()]);
+  // Seeds are declarative snapshots. Do not churn updatedAt on an unchanged run.
+  const bulkOptions = { timestamps: false };
 
-  await Source.bulkWrite(sources.map(item => upsert({ key: item.key }, item)));
+  const sourceResult = await Source.bulkWrite(sources.map(item => upsert({ key: item.key }, item)), bulkOptions);
   const sourceRows = await Source.find({ key: { $in: sources.map(item => item.key) } }).select('_id key').lean();
   const sourceByKey = new Map(sourceRows.map(item => [item.key, item]));
   const defaultSource = sourceRows.find(item => item.key === source?.key) || sourceRows[0];
 
-  await Place.bulkWrite(places.map(place => upsert(
+  const placeResult = await Place.bulkWrite(places.map(place => upsert(
     { slug: place.slug },
     {
       ...place,
       operationalSourceId: sourceByKey.get(place.sourceKeys?.[0] || source?.key)?._id || defaultSource?._id || null,
     },
-  )));
+  )), bulkOptions);
   const seededPlaces = await Place.find({ slug: { $in: places.map(place => place.slug) } }).select('_id slug').lean();
   const placeBySlug = new Map(seededPlaces.map(item => [item.slug, item]));
   const nodeKeys = places.map((_place, index) => `${keyPrefix}-node-${String(index + 1).padStart(2, '0')}`);
@@ -40,7 +42,7 @@ export async function seedDataset(models, {
       placeId: placeBySlug.get(place.slug)._id,
       dataMode,
     },
-  )));
+  )), bulkOptions);
   const nodes = await RouteNode.find({ key: { $in: nodeKeys } }).select('_id key').lean();
   const nodeByKey = new Map(nodes.map(node => [node.key, node]));
 
@@ -61,7 +63,7 @@ export async function seedDataset(models, {
       datasetVersion,
       dataMode,
     });
-  }));
+  }), bulkOptions);
 
   const contentOperations = [];
   for (const place of places) {
@@ -89,7 +91,7 @@ export async function seedDataset(models, {
       ));
     }
   }
-  await Content.bulkWrite(contentOperations);
+  await Content.bulkWrite(contentOperations, bulkOptions);
 
   const [sourceCount, placeCount, routeNodeCount, routeEdgeCount, contentCount] = await Promise.all([
     Source.countDocuments({ key: { $in: sources.map(item => item.key) } }),
@@ -101,5 +103,18 @@ export async function seedDataset(models, {
   return {
     datasetVersion,
     counts: { sources: sourceCount, places: placeCount, routeNodes: routeNodeCount, routeEdges: routeEdgeCount, contents: contentCount },
+    changes: {
+      sources: {
+        inserted: sourceResult.upsertedCount || 0,
+        updated: sourceResult.modifiedCount || 0,
+        skipped: Math.max(0, (sourceResult.matchedCount || 0) - (sourceResult.modifiedCount || 0)),
+      },
+      places: {
+        inserted: placeResult.upsertedCount || 0,
+        updated: placeResult.modifiedCount || 0,
+        skipped: Math.max(0, (placeResult.matchedCount || 0) - (placeResult.modifiedCount || 0)),
+        duplicateRecordsPrevented: placeResult.matchedCount || 0,
+      },
+    },
   };
 }

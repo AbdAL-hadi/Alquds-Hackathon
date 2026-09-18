@@ -6,7 +6,7 @@ const DEPTHS = [
   { id: 'deep', label: 'Deep Dive', sub: 'A richer historical and cultural experience.', mins: '~10 min' },
 ];
 
-export default function JourneyBuilderStep5({ onBack, onContinue, error }) {
+export default function JourneyBuilderStep5({ onBack, onContinue, error, loading = false }) {
   const [lang, setLang] = useState('english');
   const [depth, setDepth] = useState('standard');
   const [audioOn, setAudioOn] = useState(true);
@@ -121,9 +121,9 @@ export default function JourneyBuilderStep5({ onBack, onContinue, error }) {
       </div>
 
       <footer className="builder-footer">
-        <button type="button" className="builder-continue builder-continue--final pressable" onClick={onContinue}>
+        <button type="button" className="builder-continue builder-continue--final pressable" onClick={onContinue} disabled={loading} aria-busy={loading}>
           <CompassIcon />
-          Build My Journey
+          {loading ? 'Generating your journey...' : 'Build My Journey'}
         </button>
         {error && <p className="form-error">{error}</p>}
         <p>We'll build a route shaped around everything you've told us.</p>

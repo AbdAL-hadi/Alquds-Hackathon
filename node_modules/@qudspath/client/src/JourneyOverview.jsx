@@ -22,6 +22,8 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
   const fallbackGeometry = journey?.fallbackGeometry || buildFallbackGeometry(stops);
   const totalDistance = journey?.distanceMeters ? `${(journey.distanceMeters / 1000).toFixed(1)} km` : 'Estimated';
   const totalDuration = journey?.estimatedTotalDurationMinutes ? `${journey.estimatedTotalDurationMinutes} min` : '2 hr 45 min';
+  const recommendationSource = journey?.recommendationSource === 'ai' ? 'Personalized by AI' : 'Personalized by planner';
+  const aiUnavailable = (journey?.recommendationWarnings || []).some(warning => /AI unavailable/i.test(warning));
 
   if (adjustOpen) {
     return (
@@ -77,6 +79,8 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
         <p className="overview-access-note">
           Some accessibility information is not verified. We flag this clearly at each stop.
         </p>
+        <p className="overview-access-note" role="status">{recommendationSource}</p>
+        {aiUnavailable && <p className="overview-access-note" role="alert">AI unavailable - showing a reliable estimated route.</p>}
 
         <p className="overview-section-label">Journey timeline</p>
         <div className="timeline">

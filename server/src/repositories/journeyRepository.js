@@ -133,6 +133,9 @@ function presentJourney(journey) {
     geometry: journey.geometry || null,
     routeSource: journey.routeSource || null,
     routeUpdatedAt: journey.routeUpdatedAt || null,
+    recommendationSource: journey.recommendationSource || 'rules',
+    recommendationReason: journey.recommendationReason || null,
+    recommendationWarnings: journey.recommendationWarnings || [],
     estimatedCostMinor: journey.estimatedCostMinor,
     warnings: journey.warnings || [],
     unmetPreferences: journey.unmetPreferences || [],
@@ -283,6 +286,9 @@ export function presentJourneyPreview(plan) {
     geometry: plan.geometry,
     routeSource: plan.routeSource,
     routeUpdatedAt: plan.routeUpdatedAt,
+    recommendationSource: plan.recommendationSource || 'rules',
+    recommendationReason: plan.recommendationReason || null,
+    recommendationWarnings: plan.recommendationWarnings || [],
     estimatedCostMinor: plan.estimatedCostMinor,
     warnings: plan.warnings,
     unmetPreferences: plan.unmetPreferences,
@@ -425,9 +431,10 @@ export function createJourneyRepository(models) {
   return Object.freeze({
     async getPlanningData({ datasetVersion = null } = {}) {
       const query = { published: true, archived: { $ne: true } };
-      if (datasetVersion) query.datasetVersion = datasetVersion;
+      // home-v1 is the companion curated catalogue for the real Jerusalem route set.
+      if (datasetVersion) query.datasetVersion = datasetVersion === 'real-v1' ? { $in: ['real-v1', 'home-v1'] } : datasetVersion;
       const places = await Place.find(query)
-        .select('_id slug name location category interests visitMinutes costMinor currency openingHours timezone routeOrder datasetVersion')
+        .select('_id slug name location category interests visitMinutes costMinor currency openingHours timezone routeOrder datasetVersion accessibilityStatus')
         .sort({ slug: 1, _id: 1 })
         .lean();
       const placeIds = places.map(place => place._id);
@@ -453,7 +460,7 @@ export function createJourneyRepository(models) {
           timezone: place.timezone,
           routeOrder: place.routeOrder,
           datasetVersion: place.datasetVersion,
-          accessibilityStatus: 'unknown',
+          accessibilityStatus: place.accessibilityStatus || 'unknown',
         })),
         routeEdges: edges.map(edge => ({
           fromPlaceId: nodeToPlace.get(id(edge.fromNodeId)),
@@ -490,6 +497,9 @@ export function createJourneyRepository(models) {
         geometry: plan.geometry,
         routeSource: plan.routeSource,
         routeUpdatedAt: plan.routeUpdatedAt,
+        recommendationSource: plan.recommendationSource || 'rules',
+        recommendationReason: plan.recommendationReason || null,
+        recommendationWarnings: plan.recommendationWarnings || [],
         estimatedCostMinor: plan.estimatedCostMinor,
         warnings: plan.warnings,
         unmetPreferences: plan.unmetPreferences,

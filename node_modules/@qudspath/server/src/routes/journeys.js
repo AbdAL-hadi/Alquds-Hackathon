@@ -1,6 +1,7 @@
 import express from 'express';
 import { JOURNEY_STATUSES } from '../models/constants.js';
 import { JourneyValidationError, planJourney } from '../services/journeyPlanner.js';
+import { validateAiRecommendation } from '../services/aiRecommendationService.js';
 import { presentJourneyPreview } from '../repositories/journeyRepository.js';
 import { OrsServiceError } from '../services/orsService.js';
 
@@ -101,7 +102,31 @@ async function attachLiveRoute(plan, routeService) {
   }
 }
 
-async function buildPlan(req, res, journeyRepository, routeService, authEnabled) {
+function plannerCandidates(plan, planningData) {
+  const selectedIds = new Set((plan.orderedStops || []).map(stop => String(stop.placeId)));
+  return (planningData.places || []).filter(place => selectedIds.has(String(place.id)));
+}
+
+function curatedCandidateIds(input, planningData) {
+  if (input?.curatedPlaceSlugs === undefined) return null;
+  if (!Array.isArray(input.curatedPlaceSlugs)) {
+    throw new JourneyValidationError([{ field: 'curatedPlaceSlugs', message: 'curatedPlaceSlugs must be an array' }]);
+  }
+  const slugs = [...new Set(input.curatedPlaceSlugs
+    .filter(slug => typeof slug === 'string' && slug.trim())
+    .map(slug => slug.trim()))];
+  if (!slugs.length) {
+    throw new JourneyValidationError([{ field: 'curatedPlaceSlugs', message: 'Choose at least one curated place' }]);
+  }
+  const bySlug = new Map((planningData.places || []).map(place => [place.slug, place]));
+  const missing = slugs.filter(slug => !bySlug.has(slug));
+  if (missing.length) {
+    throw new JourneyValidationError([{ field: 'curatedPlaceSlugs', message: 'A curated place is unavailable' }]);
+  }
+  return slugs.map(slug => String(bySlug.get(slug).id));
+}
+
+async function buildPlan(req, res, journeyRepository, routeService, authEnabled, aiRecommendationService) {
   try {
     const planningData = await journeyRepository.getPlanningData({ datasetVersion: req.body?.datasetVersion || null });
     const identity = requestIdentity(req, authEnabled, { includeBody: true });
@@ -112,7 +137,41 @@ async function buildPlan(req, res, journeyRepository, routeService, authEnabled)
     const input = authEnabled
       ? { ...req.body, userId: identity.userId, sessionId: identity.sessionId }
       : req.body;
-    const plan = planJourney(input, planningData);
+    const curatedIds = curatedCandidateIds(input, planningData);
+    const rulesPlan = planJourney(input, planningData, curatedIds ? {
+      candidatePlaceIds: curatedIds,
+      orderByStartDistance: true,
+    } : undefined);
+    const candidates = plannerCandidates(rulesPlan, planningData);
+    const aiResponse = await aiRecommendationService?.rankCandidates({
+      preferences: rulesPlan.preferences,
+      candidates,
+    }) || { source: 'rules', warnings: [] };
+    let plan = rulesPlan;
+    let recommendationSource = 'rules';
+    let recommendationReason = null;
+    let recommendationWarnings = [...(aiResponse.warnings || [])];
+    if (aiResponse.source === 'ai') {
+      const validated = validateAiRecommendation(aiResponse.result, candidates);
+      if (validated.valid) {
+        plan = planJourney(input, planningData, {
+          candidatePlaceIds: validated.placeIds,
+          prioritizedPlaceIds: validated.placeIds,
+          orderByStartDistance: Boolean(curatedIds),
+        });
+        recommendationSource = 'ai';
+        recommendationReason = validated.reason || null;
+        recommendationWarnings = validated.warnings;
+      } else {
+        recommendationWarnings = [...recommendationWarnings, ...validated.warnings, 'AI unavailable - showing a reliable estimated route.'];
+      }
+    }
+    plan = {
+      ...plan,
+      recommendationSource,
+      recommendationReason,
+      recommendationWarnings: [...new Set(recommendationWarnings)],
+    };
     return attachLiveRoute(plan, routeService);
   } catch (err) {
     if (err instanceof JourneyValidationError) {
@@ -123,19 +182,19 @@ async function buildPlan(req, res, journeyRepository, routeService, authEnabled)
   }
 }
 
-export function createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled = false }) {
+export function createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled = false, aiRecommendationService = null }) {
   const router = express.Router();
 
   router.post('/preview', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
-    const plan = await buildPlan(req, res, journeyRepository, routeService, authEnabled);
+    const plan = await buildPlan(req, res, journeyRepository, routeService, authEnabled, aiRecommendationService);
     if (!plan) return;
     res.status(200).json({ data: presentJourneyPreview(plan) });
   });
 
   router.post('/', async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
-    const plan = await buildPlan(req, res, journeyRepository, routeService, authEnabled);
+    const plan = await buildPlan(req, res, journeyRepository, routeService, authEnabled, aiRecommendationService);
     if (!plan) return;
     const saved = await journeyRepository.createFromPlan(plan);
     res.status(201).json(saved);

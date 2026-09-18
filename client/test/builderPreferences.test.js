@@ -50,3 +50,11 @@ test('Journey Builder improves location picking and groups interests', () => {
   assert.match(step2, /Markets & crafts/);
   assert.match(step2, /interest-grid--compact/);
 });
+test('Journey Builder keeps users informed while a recommendation is generated', () => {
+  assert.match(step5, /loading = false/);
+  assert.match(step5, /disabled=\{loading\}/);
+  assert.match(step5, /Generating your journey/);
+  assert.match(main, /const \[builderLoading, setBuilderLoading\]/);
+  assert.match(main, /setBuilderLoading\(true\)/);
+  assert.match(main, /loading=\{builderLoading\}/);
+});

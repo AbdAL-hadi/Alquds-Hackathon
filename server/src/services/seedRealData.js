@@ -1,8 +1,8 @@
 import { realEdges, realPlaces, realSources, REAL_DATASET_VERSION } from '../data/realDataset.js';
 import { seedDataset } from './seedDataset.js';
 
-export function seedRealData(models) {
-  return seedDataset(models, {
+export async function seedRealData(models) {
+  const result = await seedDataset(models, {
     sources: realSources,
     places: realPlaces,
     edges: realEdges,
@@ -11,4 +11,5 @@ export function seedRealData(models) {
     keyPrefix: 'real',
     contentLanguages: ['ar', 'en'],
   });
+  return { ...result, origin: 'local-curated-fallback' };
 }

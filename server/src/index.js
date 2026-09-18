@@ -7,6 +7,7 @@ import { createJourneyRepository } from './repositories/journeyRepository.js';
 import { createPassportRepository } from './repositories/passportRepository.js';
 import { createPlaceRepository } from './repositories/placeRepository.js';
 import { createOrsService } from './services/orsService.js';
+import { createAiRecommendationService } from './services/aiRecommendationService.js';
 import { createHeritageVisionService } from './services/heritageVisionService.js';
 import { createCloudinaryStorage } from './services/mediaStorage.js';
 import { createFeedRepository } from './repositories/feedRepository.js';
@@ -28,6 +29,7 @@ const app = createApp({
   mediaStorage: createCloudinaryStorage(config),
   adminRepository: createAdminRepository(database.models),
   routeService: createOrsService(config),
+  aiRecommendationService: createAiRecommendationService(config),
   heritageVisionService: createHeritageVisionService(config),
   adminApiToken: config.adminApiToken,
 });

@@ -10,7 +10,7 @@ import { createProfileRouter } from './routes/profile.js';
 import { createRoutesRouter } from './routes/routes.js';
 import { createOptionalAuthMiddleware } from './middleware/auth.js';
 
-export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, adminApiToken = '' }) {
+export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, aiRecommendationService = null, adminApiToken = '' }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
@@ -31,7 +31,7 @@ export function createApp({ isDatabaseReady, authRepository = null, secureCookie
   app.use('/api/discovery', createDiscoveryRouter({ isDatabaseReady, journeyRepository, heritageVisionService }));
   app.use('/api/places', createPlacesRouter({ isDatabaseReady, placeRepository }));
   app.use('/api/routes', createRoutesRouter({ routeService }));
-  app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled: Boolean(authRepository) }));
+  app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled: Boolean(authRepository), aiRecommendationService }));
   app.use('/api/passport', createPassportRouter({ isDatabaseReady, passportRepository, authEnabled: Boolean(authRepository) }));
   app.use('/api/admin', createAdminRouter({ isDatabaseReady, adminRepository, adminApiToken }));
 

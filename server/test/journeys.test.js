@@ -154,6 +154,50 @@ test('POST /api/journeys/preview validates and returns an unsaved preview', asyn
   const response = await request(app).post('/api/journeys/preview').send(preferences).expect(200);
   assert.equal(response.body.data.status, 'preview');
   assert.deepEqual(response.body.data.orderedStops.map(stop => stop.slug), ['a-gate', 'b-market']);
+  assert.equal(response.body.data.recommendationSource, 'rules');
+});
+
+test('curated journey slugs resolve to the exact available places for a map-ready route', async () => {
+  const app = createApp({ isDatabaseReady: async () => true, journeyRepository: repository() });
+  const response = await request(app).post('/api/journeys/preview').send({
+    ...preferences,
+    curatedPlaceSlugs: ['b-market', 'a-gate'],
+  }).expect(200);
+  assert.deepEqual(response.body.data.orderedStops.map(stop => stop.slug).sort(), ['a-gate', 'b-market']);
+  assert.equal(response.body.data.orderedStops.length, 2);
+});
+
+test('AI recommendations can only rank deterministic candidates and invalid output falls back to rules', async () => {
+  const aiApp = createApp({
+    isDatabaseReady: async () => true,
+    journeyRepository: repository(),
+    aiRecommendationService: {
+      async rankCandidates() {
+        return {
+          source: 'ai',
+          result: { placeIds: [planningData.places[1].id, planningData.places[1].id], reason: 'Market first', warnings: [] },
+          warnings: [],
+        };
+      },
+    },
+  });
+  const ranked = await request(aiApp).post('/api/journeys/preview').send(preferences).expect(200);
+  assert.equal(ranked.body.data.recommendationSource, 'ai');
+  assert.deepEqual(ranked.body.data.orderedStops.map(stop => stop.placeId), [planningData.places[1].id]);
+
+  const invalidApp = createApp({
+    isDatabaseReady: async () => true,
+    journeyRepository: repository(),
+    aiRecommendationService: {
+      async rankCandidates() {
+        return { source: 'ai', result: { placeIds: ['000000000000000000000099'] }, warnings: [] };
+      },
+    },
+  });
+  const fallback = await request(invalidApp).post('/api/journeys/preview').send(preferences).expect(200);
+  assert.equal(fallback.body.data.recommendationSource, 'rules');
+  assert.deepEqual(fallback.body.data.orderedStops.map(stop => stop.slug), ['a-gate', 'b-market']);
+  assert(fallback.body.data.recommendationWarnings.some(warning => /AI unavailable/i.test(warning)));
 });
 
 test('journey preview falls back to static estimates when live routing is unavailable', async () => {

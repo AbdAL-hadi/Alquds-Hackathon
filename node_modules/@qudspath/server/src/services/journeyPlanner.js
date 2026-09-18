@@ -261,9 +261,16 @@ function scorePlace(place, preferences) {
   return categoryScore * 8 + themeScore * 10 + exactInterestScore * 4;
 }
 
-function orderPlaces(places, routeLookup, warnings, preferences) {
+function orderPlaces(places, routeLookup, warnings, preferences, { orderByStartDistance = false } = {}) {
   const destinationPoint = pointPairFromValue(preferences.destinationCoordinates);
   const startPoint = pointPairFromValue(preferences.startCoordinates);
+
+  if (orderByStartDistance && startPoint) {
+    return [...places].sort((a, b) => {
+      const distanceDelta = distanceToPoint(a, startPoint) - distanceToPoint(b, startPoint);
+      return distanceDelta || b.score - a.score || a.slug.localeCompare(b.slug);
+    });
+  }
 
   if (startPoint && destinationPoint) {
     return [...places]
@@ -313,15 +320,18 @@ function orderPlaces(places, routeLookup, warnings, preferences) {
   return ordered;
 }
 
-export function planJourney(preferencesInput, { places = [], routeEdges = [] } = {}) {
+export function planJourney(preferencesInput, { places = [], routeEdges = [] } = {}, { candidatePlaceIds = null, prioritizedPlaceIds = [], orderByStartDistance = false } = {}) {
   const preferences = normalizeJourneyPreferences(preferencesInput);
   const warnings = new Set();
   const unmetPreferences = new Set();
   const budgetLimit = preferences.budgetMinor;
   const timeLimit = Math.floor(preferences.availableHours * 60);
   const routeLookup = buildTravelLookup(routeEdges);
+  const allowedCandidates = Array.isArray(candidatePlaceIds) ? new Set(candidatePlaceIds.map(id).filter(Boolean)) : null;
+  const priorityByPlaceId = new Map((prioritizedPlaceIds || []).map((placeId, index) => [id(placeId), index]));
 
   const matched = places
+    .filter(place => !allowedCandidates || allowedCandidates.has(id(place.id ?? place._id)))
     .filter(place => matchesPreferences(place, preferences))
     .filter(place => {
       if (!isOpenForDate(place, preferences.selectedDate, warnings)) {
@@ -335,11 +345,19 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
       if (!ok) unmetPreferences.add(`Accessibility requirement not met: ${place.slug}`);
       return ok;
     })
-    .map(place => ({ ...place, score: scorePlace(place, preferences), visitMinutesEstimate: estimateVisitMinutes(place, preferences.pace) }));
+    .map(place => {
+      const priority = priorityByPlaceId.get(id(place.id ?? place._id));
+      const priorityBoost = priority === undefined ? 0 : (prioritizedPlaceIds.length - priority) * 100;
+      return {
+        ...place,
+        score: scorePlace(place, preferences) + priorityBoost,
+        visitMinutesEstimate: estimateVisitMinutes(place, preferences.pace),
+      };
+    });
 
   if (!matched.length) warnings.add('No places matched the selected preferences.');
   const routeCandidates = routeAwareCandidates(matched, preferences);
-  const orderedCandidates = orderPlaces(routeCandidates, routeLookup, warnings, preferences);
+  const orderedCandidates = orderPlaces(routeCandidates, routeLookup, warnings, preferences, { orderByStartDistance });
   const orderedStops = [];
   let totalMinutes = 0;
   let travelMinutesTotal = 0;

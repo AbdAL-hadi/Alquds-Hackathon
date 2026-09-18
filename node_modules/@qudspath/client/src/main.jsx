@@ -42,6 +42,7 @@ function App() {
   const [autoNavigate, setAutoNavigate] = useState(false);
   const [openFeedUpload, setOpenFeedUpload] = useState(false);
   const [builderError, setBuilderError] = useState('');
+  const [builderLoading, setBuilderLoading] = useState(false);
   const [journeySummaries, setJourneySummaries] = useState([]);
   const [journeysStatus, setJourneysStatus] = useState('idle');
   const [journeysError, setJourneysError] = useState('');
@@ -93,9 +94,12 @@ function App() {
   };
 
   const choosePreferredJourney = async (summaries, user = currentUser) => {
-    const preferred = summaries.find(item => item.status === 'active')
-      || summaries.find(item => item.status === 'planned')
-      || summaries.find(item => item.status !== 'archived');
+    const visible = summaries.filter(item => item.status !== 'archived');
+    const preferred = visible.find(item => item.status === 'active' && item.stopsCount > 0)
+      || visible.find(item => item.status === 'planned' && item.stopsCount > 0)
+      || visible.find(item => item.status === 'active')
+      || visible.find(item => item.status === 'planned')
+      || visible[0];
     if (!preferred?.id) {
       setCurrentJourney(null);
       return null;
@@ -294,7 +298,16 @@ function App() {
         pace: 'balanced',
         sessionId: currentUser ? undefined : GUEST_SESSION_ID,
       });
-      setCurrentJourney({ ...response.data, curatedSlug: curatedJourney?.slug || null, title: curatedJourney?.title || null });
+      if (!response.data?.id) throw new Error('Could not save the curated journey.');
+      const saved = await getJourney(response.data.id, journeyIdentity());
+      if (!saved.data?.orderedStops?.length) {
+        setCurrentJourney(saved.data || null);
+        setJourneysError('This curated route has no available places right now. Please choose another route.');
+        await loadJourneySummaries();
+        setView('journey');
+        return;
+      }
+      setCurrentJourney({ ...saved.data, curatedSlug: curatedJourney?.slug || null, title: curatedJourney?.title || null });
       await loadJourneySummaries();
       setView('overview');
     } catch (error) {
@@ -307,6 +320,7 @@ function App() {
     const next = { ...builderData, ...patch };
     updateBuilder(patch);
     setBuilderError('');
+    setBuilderLoading(true);
     const today = new Date().toISOString().slice(0, 10);
     try {
       const response = await saveJourney({
@@ -328,6 +342,8 @@ function App() {
       setView('overview');
     } catch (error) {
       setBuilderError(error.message || 'Could not create the journey. Check the API and MongoDB.');
+    } finally {
+      setBuilderLoading(false);
     }
   };
 
@@ -507,7 +523,7 @@ function App() {
   }
 
   if (view === 'builder-5') {
-    return renderShell(<JourneyBuilderStep5 onBack={() => setView('builder-4')} onContinue={() => createJourneyFromBuilder()} error={builderError} />);
+    return renderShell(<JourneyBuilderStep5 onBack={() => setView('builder-4')} onContinue={() => createJourneyFromBuilder()} error={builderError} loading={builderLoading} />);
   }
 
   if (view === 'generating') {

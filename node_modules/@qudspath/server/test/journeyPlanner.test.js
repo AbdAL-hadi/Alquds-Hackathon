@@ -63,3 +63,23 @@ test('planner orders nearby stops and calculates travel time from route data', (
   assert.equal(plan.orderedStops[2].travelFromPreviousMinutesEstimate, 8);
   assert.equal(plan.estimatedWalkingTravelMinutes, 22);
 });
+
+test('curated routes number markers in ascending distance from the selected start point', () => {
+  const startCoordinates = { longitude: 35.23, latitude: 31.78 };
+  const spatialPlaces = [
+    { ...places[0], location: { type: 'Point', coordinates: [35.234, 31.78] } },
+    { ...places[1], location: { type: 'Point', coordinates: [35.231, 31.78] } },
+    { ...places[2], location: { type: 'Point', coordinates: [35.232, 31.78] } },
+  ];
+  const plan = planJourney({
+    ...basePreferences,
+    startCoordinates,
+    interests: ['walking', 'history'],
+    availableHours: 4,
+    budgetMinor: 5000,
+  }, { places: spatialPlaces, routeEdges: [] }, {
+    candidatePlaceIds: spatialPlaces.map(place => place.id),
+    orderByStartDistance: true,
+  });
+  assert.deepEqual(plan.orderedStops.map(stop => stop.slug), ['b-market', 'c-museum', 'a-gate']);
+});

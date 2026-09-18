@@ -60,7 +60,15 @@ test('demo seed is idempotent and creates the complete connected dataset', async
   const first = await seedDemoData(database.models);
   const second = await seedDemoData(database.models);
   assert.deepEqual(first.counts, { sources: 1, places: 5, routeNodes: 5, routeEdges: 4, contents: 5 });
-  assert.deepEqual(second, first);
+  assert.deepEqual(second.counts, first.counts);
+  assert.equal(first.changes.places.inserted, 5);
+  assert.equal(second.changes.places.inserted, 0);
+  assert.equal(second.changes.places.updated, 0);
+  assert.equal(second.changes.places.skipped, 5);
+  assert.equal(second.changes.places.duplicateRecordsPrevented, 5);
+  assert.equal(second.changes.sources.inserted, 0);
+  assert.equal(second.changes.sources.updated, 0);
+  assert.equal(second.changes.sources.skipped, 1);
 });
 
 test('GET /api/places returns only published places with stable ordering and no internals', async () => {
@@ -492,4 +500,45 @@ test('an empty planned journey accepts its first real place and exposes a map-re
   const persisted = await database.models.Journey.findById(empty._id).lean();
   assert.equal(persisted.orderedStops.length, 1);
   assert.equal(persisted.selectedPlaces[0].toString(), place._id.toString());
+});
+
+test('expanded Jerusalem seed stays idempotent with fifteen sourced curated places', async () => {
+  const expectedSlugs = [
+    'damascus-gate-bab-al-amud',
+    'souq-al-qattanin-cotton-merchants-market',
+    'al-aqsa-mosque-al-haram-al-sharif',
+    'via-dolorosa-jerusalem',
+    'church-of-the-holy-sepulchre',
+    'jaffa-gate',
+    'herods-gate-bab-az-zahra',
+    'lions-gate-bab-al-asbat',
+    'western-wall',
+    'muristan',
+    'jerusalem-cardo',
+    'tower-of-david',
+    'mount-of-olives-viewpoint',
+    'dome-of-the-rock',
+    'mahane-yehuda-market',
+  ];
+  const firstReal = await seedRealData(database.models);
+  const firstHome = await seedHomeData(database.models);
+  const secondReal = await seedRealData(database.models);
+  const secondHome = await seedHomeData(database.models);
+
+  assert.equal(firstReal.counts.places, 13);
+  assert.equal(firstHome.counts.places, 2);
+  assert.equal(secondReal.changes.places.inserted, 0);
+  assert.equal(secondHome.changes.places.inserted, 0);
+
+  const places = await database.models.Place.find({ slug: { $in: expectedSlugs } })
+    .select('_id slug operationalSourceId')
+    .lean();
+  assert.equal(places.length, expectedSlugs.length);
+  assert.equal(new Set(places.map(place => place.slug)).size, expectedSlugs.length);
+  assert(places.every(place => place.operationalSourceId));
+
+  const sourceIds = new Set((await database.models.Source.find({}).select('_id').lean()).map(source => source._id.toString()));
+  assert(places.every(place => sourceIds.has(place.operationalSourceId.toString())));
+  const response = await request(app).get('/api/places').expect(200);
+  assert(expectedSlugs.every(slug => response.body.data.some(place => place.slug === slug)));
 });
