@@ -434,3 +434,40 @@ PATCH /api/profile
 Both endpoints use the HttpOnly session cookie. The server never trusts a frontend `userId` for Profile data. Profile updates accept only `displayName`, `preferredLanguage`, and `avatarUrl`; password, ownership, roles, timestamps, and Passport counters remain server-controlled. Guests still see a Profile welcome screen with Login and Create Account actions, while their existing guest Journey and Passport data remains available until they choose to register.
 
 Phase 3 keeps Passport awarding, challenge recalculation, local-impact calculation, Guide Mode, ORS, Leaflet, Feed upload, and Feed privacy behavior unchanged. It does not add likes, comments, follows, messaging, or videos.
+
+# AI Vision Heritage Discovery MVP
+
+Active Journey now includes a **Discover Jerusalem / اكتشف ما حولك** action. It opens an in-app mobile scanner for a visitor to capture or choose one JPEG, PNG, or WebP image up to 5 MB. The client sends the image only to `POST /api/discovery/analyze` as multipart form data together with the current journey id, current stop id, optional GPS coordinates, preferred language, and the guest session id when the visitor is not signed in.
+
+The backend validates the upload in memory, checks the file signature, validates optional journey ownership using the authenticated session or guest session, and returns a structured guide response:
+
+```json
+{
+  "data": {
+    "status": "identified | uncertain | unsupported",
+    "matchType": "exact | category | none",
+    "category": "gate | mosque | church | market | landmark | other",
+    "subject": { "en": "...", "ar": "..." },
+    "confidence": 0.38,
+    "confidenceLabel": "high | possible | uncertain",
+    "observations": [],
+    "explanation": { "en": "...", "ar": "..." },
+    "heritageRelevance": { "en": "...", "ar": "..." },
+    "visibleText": [],
+    "limitations": [],
+    "retakeHint": { "en": "...", "ar": "..." }
+  }
+}
+```
+
+Images are not written to disk, not saved as Feed posts, and are not stored in the database by QudsPath. The MVP strips unsafe markup from provider text and is intentionally conservative when confidence is low. Local development can use the mock provider:
+
+```env
+HERITAGE_VISION_PROVIDER=mock
+HERITAGE_VISION_ENDPOINT=
+HERITAGE_VISION_API_KEY=
+HERITAGE_VISION_MODEL=gpt-4o-mini
+HERITAGE_VISION_TIMEOUT_MS=15000
+```
+
+For a real provider, set `HERITAGE_VISION_PROVIDER=openai-compatible` and configure the endpoint, API key, model, and timeout only in `server/.env`. Do not put any Vision API key in `client/.env`, any `VITE_` variable, browser code, logs, or committed files.

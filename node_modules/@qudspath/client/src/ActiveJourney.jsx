@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NearbyEssentialsSheet from './NearbyEssentialsSheet.jsx';
 import RouteMap from './components/RouteMap.jsx';
 import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
+import LandmarkScanner from './LandmarkScanner.jsx';
 import { distanceMeters, watchLocation } from './services/geolocation.js';
 import { getWalkingDirections } from './services/routesApi.js';
 import { localizedValue } from './services/text.js';
@@ -24,6 +25,7 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
   const [navigating, setNavigating] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [minutes, setMinutes] = useState(45);
   const [currentPosition, setCurrentPosition] = useState(null);
   const [locationError, setLocationError] = useState('');
@@ -208,6 +210,16 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
 
           <button
             type="button"
+            className="discovery-button pressable"
+            onClick={() => setScannerOpen(true)}
+          >
+            <VisionIcon />
+            <span>Discover Jerusalem</span>
+            <small>اكتشف ما حولك</small>
+          </button>
+
+          <button
+            type="button"
             className={navigating ? 'navigate-button navigate-button--active pressable' : 'navigate-button pressable'}
             onClick={() => setNavigating(!navigating)}
           >
@@ -295,6 +307,14 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
       {nearbyOpen && (
         <NearbyEssentialsSheet onClose={() => setNearbyOpen(false)} onAddStop={() => setNearbyOpen(false)} />
       )}
+      <LandmarkScanner
+        open={scannerOpen}
+        journey={journey}
+        currentStop={nextStop}
+        position={currentPosition}
+        preferredLanguage={journey?.preferredLanguage || 'en'}
+        onClose={() => setScannerOpen(false)}
+      />
       {selectedPlace && (
         <PlaceDetailsSheet
           placeId={selectedPlace.placeId}
@@ -319,6 +339,10 @@ function toCoordinateObject(point) {
 
 function BackIcon() {
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>;
+}
+
+function VisionIcon() {
+  return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2" /><path d="M16 4h2a2 2 0 0 1 2 2v2" /><path d="M20 16v2a2 2 0 0 1-2 2h-2" /><path d="M8 20H6a2 2 0 0 1-2-2v-2" /><circle cx="12" cy="12" r="3" /><path d="M12 7v1" /><path d="M12 16v1" /><path d="M7 12h1" /><path d="M16 12h1" /></svg>;
 }
 
 function NavIcon() {

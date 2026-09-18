@@ -32,5 +32,11 @@ export function readConfig(env = process.env) {
     orsBaseUrl: env.ORS_BASE_URL || 'https://api.openrouteservice.org',
     orsProfile: env.ORS_PROFILE || 'foot-walking',
     orsTimeoutMs: positiveInteger(env.ORS_TIMEOUT_MS, 10000, 'ORS_TIMEOUT_MS', 30000),
+    heritageVisionProvider: env.HERITAGE_VISION_PROVIDER || '',
+    heritageVisionEndpoint: env.HERITAGE_VISION_ENDPOINT || '',
+    heritageVisionApiKey: env.HERITAGE_VISION_API_KEY || '',
+    heritageVisionModel: env.HERITAGE_VISION_MODEL || 'gpt-4o-mini',
+    heritageVisionTimeoutMs: positiveInteger(env.HERITAGE_VISION_TIMEOUT_MS, 15000, 'HERITAGE_VISION_TIMEOUT_MS', 60000),
   });
 }
+
