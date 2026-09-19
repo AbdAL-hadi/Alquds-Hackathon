@@ -14,6 +14,10 @@ let mongo;
 let database;
 let app;
 
+function id(value) {
+  return value == null ? null : String(value);
+}
+
 before(async () => {
   mongo = await MongoMemoryServer.create({ instance: { dbName: 'qudspath_guide_sessions' } });
   database = createDatabase({ mongoUri: mongo.getUri(), mongoTimeoutMs: 1000, mongoRetryMs: 200 });
@@ -235,4 +239,285 @@ test('GuideSession defaults, limits, visibility rules, ownership reads, filters,
   await guide.agent.patch(`/api/guide-sessions/${custom.body.data.id}`).send({ maxParticipants: 10 }).expect(409, {
     error: { code: 'GUIDE_SESSION_NOT_EDITABLE', message: 'Only scheduled guide sessions can be updated' },
   });
+});
+
+test('GuideSession lifecycle starts, ends, cancels, rejects bad transitions, and enforces one live session', async () => {
+  const guide = await createGuide('guide-session-lifecycle-a@example.com');
+  const other = await createGuide('guide-session-lifecycle-b@example.com');
+  const normal = await register('guide-session-lifecycle-normal@example.com');
+  const route = await createRoute(guide.userId);
+  const otherRoute = await createRoute(other.userId);
+  const future = await createSession(guide.agent, route._id, { scheduledAt: '2027-01-01T10:00:00.000Z' }).expect(201);
+
+  await request(app).post(`/api/guide-sessions/${future.body.data.id}/start`).expect(401);
+  await normal.agent.post(`/api/guide-sessions/${future.body.data.id}/start`).expect(403);
+  await other.agent.post(`/api/guide-sessions/${future.body.data.id}/start`).expect(404);
+
+  const started = await guide.agent.post(`/api/guide-sessions/${future.body.data.id}/start`).expect(200);
+  assert.equal(started.body.data.status, 'live');
+  assert.equal(started.body.data.currentStopIndex, 0);
+  assert(started.body.data.startedAt);
+  assert.equal(started.body.data.scheduledAt, '2027-01-01T10:00:00.000Z');
+  assert.equal(started.body.data.participantCount, 0);
+
+  const second = await createSession(guide.agent, route._id).expect(201);
+  await guide.agent.post(`/api/guide-sessions/${second.body.data.id}/start`).expect(409, {
+    error: { code: 'GUIDE_ALREADY_HAS_LIVE_SESSION', message: 'Guide already has a live session' },
+  });
+  await guide.agent.post(`/api/guide-sessions/${future.body.data.id}/start`).expect(409, {
+    error: { code: 'GUIDE_SESSION_CANNOT_START', message: 'Only scheduled guide sessions can be started' },
+  });
+  await guide.agent.post(`/api/guide-sessions/${second.body.data.id}/end`).expect(409, {
+    error: { code: 'GUIDE_SESSION_CANNOT_END', message: 'Only live guide sessions can be ended' },
+  });
+
+  await other.agent.post(`/api/guide-sessions/${future.body.data.id}/end`).expect(404);
+  const ended = await guide.agent.post(`/api/guide-sessions/${future.body.data.id}/end`).expect(200);
+  assert.equal(ended.body.data.status, 'ended');
+  assert.equal(ended.body.data.currentStopIndex, 0);
+  assert(ended.body.data.endedAt);
+  await guide.agent.post(`/api/guide-sessions/${future.body.data.id}/end`).expect(409);
+  await guide.agent.post(`/api/guide-sessions/${future.body.data.id}/start`).expect(409);
+  await guide.agent.patch(`/api/guide-sessions/${future.body.data.id}`).send({ maxParticipants: 10, status: 'scheduled' }).expect(409);
+
+  const cancelled = await guide.agent.post(`/api/guide-sessions/${second.body.data.id}/cancel`).expect(200);
+  assert.equal(cancelled.body.data.status, 'cancelled');
+  assert(cancelled.body.data.cancelledAt);
+  await guide.agent.post(`/api/guide-sessions/${second.body.data.id}/cancel`).expect(409);
+  await guide.agent.post(`/api/guide-sessions/${second.body.data.id}/start`).expect(409);
+
+  const liveCancel = await createSession(guide.agent, route._id).expect(201);
+  await guide.agent.post(`/api/guide-sessions/${liveCancel.body.data.id}/start`).expect(200);
+  await guide.agent.post(`/api/guide-sessions/${liveCancel.body.data.id}/cancel`).expect(409, {
+    error: { code: 'GUIDE_SESSION_CANNOT_CANCEL', message: 'Only scheduled guide sessions can be cancelled' },
+  });
+  await guide.agent.post(`/api/guide-sessions/${liveCancel.body.data.id}/end`).expect(200);
+  await guide.agent.post(`/api/guide-sessions/${liveCancel.body.data.id}/cancel`).expect(409);
+
+  const otherSession = await createSession(other.agent, otherRoute._id).expect(201);
+  await guide.agent.post(`/api/guide-sessions/${otherSession.body.data.id}/start`).expect(404);
+  await guide.agent.post(`/api/guide-sessions/${otherSession.body.data.id}/end`).expect(404);
+  await guide.agent.post(`/api/guide-sessions/${otherSession.body.data.id}/cancel`).expect(404);
+});
+
+test('GuideSession join preview is authenticated, normalized, private-by-code, and participant-safe', async () => {
+  const guide = await createGuide('guide-session-preview-guide@example.com');
+  await database.models.User.updateOne({ _id: guide.userId }, { $set: {
+    email: 'guide-session-preview-guide@example.com',
+    normalizedEmail: 'guide-session-preview-guide@example.com',
+    guideProfile: {
+      publicName: 'Old City Guide',
+      bio: 'Local walks',
+      languages: ['Arabic', 'English'],
+      profilePhotoUrl: 'https://example.com/guide.jpg',
+      yearsOfExperience: 8,
+      certification: 'Licensed',
+      verificationStatus: 'verified',
+    },
+  } });
+  const route = await createRoute(guide.userId, { visibility: 'private' });
+  const session = await createSession(guide.agent, route._id, { visibility: 'private', maxParticipants: 2 }).expect(201);
+  const joined = await register('guide-session-preview-joined@example.com');
+  const previewer = await register('guide-session-preview-user@example.com');
+  await database.models.GuideSession.updateOne({ _id: session.body.data.id }, { $set: {
+    participants: [
+      { userId: joined.userId, joinedAt: new Date(), lastSeenAt: new Date(), status: 'joined' },
+      { userId: previewer.userId, joinedAt: new Date(), lastSeenAt: new Date(), status: 'left' },
+    ],
+  } });
+
+  await request(app).get(`/api/guide-sessions/join-preview/${session.body.data.joinCode}`).expect(401);
+  await previewer.agent.get('/api/guide-sessions/join-preview/not-a-code').expect(400, {
+    error: { code: 'INVALID_JOIN_CODE', message: 'Enter a valid session code' },
+  });
+
+  const preview = await previewer.agent.get(`/api/guide-sessions/join-preview/ ${session.body.data.joinCode.toLowerCase()} `).expect(200);
+  assert.equal(preview.body.data.id, session.body.data.id);
+  assert.equal(preview.body.data.routeTitle, 'Old City Heritage Walk');
+  assert.equal(preview.body.data.visibility, 'private');
+  assert.equal(preview.body.data.guide.publicName, 'Old City Guide');
+  assert.equal(preview.body.data.guide.email, undefined);
+  assert.equal(preview.body.data.participantCount, 1);
+  assert.equal(preview.body.data.maxParticipants, 2);
+  assert.equal(preview.body.data.capacityRemaining, 1);
+  assert.equal(preview.body.data.isFull, false);
+  assert.equal(preview.body.data.alreadyJoined, false);
+  assert.equal(preview.body.data.participants, undefined);
+  assert.equal(preview.body.data.stops[0].guideNotes, undefined);
+  assert(preview.body.data.stops[0].place.name.en);
+  assert(preview.body.data.meetingPoint.place.name.en);
+
+  const alreadyJoined = await joined.agent.get(`/api/guide-sessions/join-preview/${session.body.data.joinCode}`).expect(200);
+  assert.equal(alreadyJoined.body.data.alreadyJoined, true);
+
+  const ended = await createSession(guide.agent, route._id).expect(201);
+  await database.models.GuideSession.updateOne({ _id: ended.body.data.id }, { $set: { status: 'ended' } });
+  await previewer.agent.get(`/api/guide-sessions/join-preview/${ended.body.data.joinCode}`).expect(409, {
+    error: { code: 'GUIDE_SESSION_NOT_JOINABLE', message: 'This guided session is no longer available to join' },
+  });
+
+  const cancelled = await createSession(guide.agent, route._id).expect(201);
+  await database.models.GuideSession.updateOne({ _id: cancelled.body.data.id }, { $set: { status: 'cancelled' } });
+  await previewer.agent.get(`/api/guide-sessions/join-preview/${cancelled.body.data.joinCode}`).expect(409);
+});
+
+test('GuideSession join is auth-bound, idempotent, capacity-safe, and supports rejoin', async () => {
+  const guide = await createGuide('guide-session-join-owner@example.com');
+  const route = await createRoute(guide.userId);
+  const session = await createSession(guide.agent, route._id, { maxParticipants: 3 }).expect(201);
+  const user = await register('guide-session-join-user@example.com');
+  const otherGuide = await createGuide('guide-session-join-other-guide@example.com');
+
+  await request(app).post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(401);
+  await guide.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(403, {
+    error: { code: 'GUIDE_CANNOT_JOIN_OWN_SESSION', message: 'Guides cannot join their own session' },
+  });
+
+  const joined = await user.agent.post('/api/guide-sessions/join').send({
+    joinCode: ` ${session.body.data.joinCode.toLowerCase()} `,
+    userId: guide.userId,
+    status: 'left',
+  }).expect(200);
+  assert.equal(joined.body.data.alreadyJoined, true);
+  assert.equal(joined.body.data.participants, undefined);
+  assert.equal(joined.body.data.stops[0].guideNotes, undefined);
+  let stored = await database.models.GuideSession.findById(session.body.data.id).lean();
+  assert.equal(stored.participants.length, 1);
+  assert.equal(id(stored.participants[0].userId), user.userId);
+  assert(stored.participants[0].joinedAt);
+  assert(stored.participants[0].lastSeenAt);
+  assert.equal(stored.participants[0].status, 'joined');
+
+  await user.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(200);
+  stored = await database.models.GuideSession.findById(session.body.data.id).lean();
+  assert.equal(stored.participants.length, 1);
+
+  await otherGuide.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(200);
+  await database.models.GuideSession.updateOne(
+    { _id: session.body.data.id, 'participants.userId': user.userId },
+    { $set: { 'participants.$.status': 'left' } },
+  );
+  const rejoined = await user.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(200);
+  assert.equal(rejoined.body.data.participantCount, 2);
+  stored = await database.models.GuideSession.findById(session.body.data.id).lean();
+  assert.equal(stored.participants.length, 2);
+  assert.equal(stored.participants.filter(participant => id(participant.userId) === user.userId && participant.status === 'joined').length, 1);
+
+  const ended = await createSession(guide.agent, route._id).expect(201);
+  await database.models.GuideSession.updateOne({ _id: ended.body.data.id }, { $set: { status: 'ended' } });
+  await user.agent.post('/api/guide-sessions/join').send({ joinCode: ended.body.data.joinCode }).expect(409);
+
+  const full = await createSession(guide.agent, route._id, { maxParticipants: 1 }).expect(201);
+  await user.agent.post('/api/guide-sessions/join').send({ joinCode: full.body.data.joinCode }).expect(200);
+  await otherGuide.agent.post('/api/guide-sessions/join').send({ joinCode: full.body.data.joinCode }).expect(409, {
+    error: { code: 'GUIDE_SESSION_FULL', message: 'This guided session is full' },
+  });
+});
+
+test('GuideSession participant reads list only joined sessions and receive safe details', async () => {
+  const guide = await createGuide('guide-session-participant-guide@example.com');
+  const user = await register('guide-session-participant-user@example.com');
+  const otherUser = await register('guide-session-participant-other@example.com');
+  const route = await createRoute(guide.userId);
+  const scheduled = await createSession(guide.agent, route._id, { scheduledAt: '2026-10-10T08:00:00.000Z' }).expect(201);
+  const live = await createSession(guide.agent, route._id).expect(201);
+  const ended = await createSession(guide.agent, route._id).expect(201);
+  const cancelled = await createSession(guide.agent, route._id).expect(201);
+  const left = await createSession(guide.agent, route._id).expect(201);
+
+  await request(app).get('/api/guide-sessions/my-sessions').expect(401);
+  for (const session of [scheduled, live, ended, cancelled, left]) {
+    await user.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(200);
+  }
+  await database.models.GuideSession.updateOne({ _id: live.body.data.id }, { $set: { status: 'live', startedAt: new Date(), currentStopIndex: 1 } });
+  await database.models.GuideSession.updateOne({ _id: ended.body.data.id }, { $set: { status: 'ended', startedAt: new Date(), endedAt: new Date(), currentStopIndex: 1 } });
+  await database.models.GuideSession.updateOne({ _id: cancelled.body.data.id }, { $set: { status: 'cancelled', cancelledAt: new Date() } });
+  await database.models.GuideSession.updateOne(
+    { _id: left.body.data.id, 'participants.userId': user.userId },
+    { $set: { 'participants.$.status': 'left' } },
+  );
+
+  const listed = await user.agent.get('/api/guide-sessions/my-sessions').expect(200);
+  const listedIds = listed.body.data.map(session => session.id);
+  assert.deepEqual(new Set(listed.body.data.map(session => session.status)), new Set(['scheduled', 'live', 'ended', 'cancelled']));
+  assert(!listedIds.includes(left.body.data.id));
+  assert.equal(listed.body.data[0].status, 'live');
+  assert.equal(listed.body.data.some(session => session.participants), false);
+  assert.equal(listed.body.data.some(session => session.joinCode), false);
+
+  const liveOnly = await user.agent.get('/api/guide-sessions/my-sessions?status=live').expect(200);
+  assert.deepEqual(liveOnly.body.data.map(session => session.id), [live.body.data.id]);
+  await user.agent.get('/api/guide-sessions/my-sessions?status=bad').expect(400);
+
+  const detail = await user.agent.get(`/api/guide-sessions/participant/${live.body.data.id}`).expect(200);
+  assert.equal(detail.body.data.id, live.body.data.id);
+  assert.equal(detail.body.data.status, 'live');
+  assert.equal(detail.body.data.currentStopIndex, 1);
+  assert.equal(detail.body.data.participants, undefined);
+  assert.equal(detail.body.data.joinCode, undefined);
+  assert.equal(detail.body.data.routeSnapshot, undefined);
+  assert.equal(detail.body.data.guide.email, undefined);
+  assert.equal(detail.body.data.stops[0].guideNotes, undefined);
+  assert(detail.body.data.stops[0].place.name.en);
+  assert(detail.body.data.meetingPoint.place.name.en);
+
+  await otherUser.agent.get(`/api/guide-sessions/participant/${live.body.data.id}`).expect(404);
+});
+
+test('GuideSession next-stop is guide-owned, live-only, atomic, and stops at the final stop', async () => {
+  const guide = await createGuide('guide-session-next-stop-guide@example.com');
+  const otherGuide = await createGuide('guide-session-next-stop-other@example.com');
+  const normal = await register('guide-session-next-stop-normal@example.com');
+  const route = await createRoute(guide.userId);
+  const session = await createSession(guide.agent, route._id).expect(201);
+  await normal.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }).expect(200);
+
+  await request(app).post(`/api/guide-sessions/${session.body.data.id}/next-stop`).expect(401);
+  await normal.agent.post(`/api/guide-sessions/${session.body.data.id}/next-stop`).expect(403);
+  await otherGuide.agent.post(`/api/guide-sessions/${session.body.data.id}/next-stop`).expect(404);
+  await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/next-stop`).send({ currentStopIndex: 99 }).expect(409, {
+    error: { code: 'GUIDE_SESSION_CANNOT_ADVANCE', message: 'Only live guide sessions can advance stops' },
+  });
+
+  await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/start`).expect(200);
+  const before = await database.models.GuideSession.findById(session.body.data.id).lean();
+  const advanced = await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/next-stop`).send({ currentStopIndex: 99 }).expect(200);
+  const after = await database.models.GuideSession.findById(session.body.data.id).lean();
+  assert.equal(advanced.body.data.currentStopIndex, 1);
+  assert.equal(after.currentStopIndex, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(after.routeSnapshot)), JSON.parse(JSON.stringify(before.routeSnapshot)));
+  assert.deepEqual(JSON.parse(JSON.stringify(after.participants)), JSON.parse(JSON.stringify(before.participants)));
+  assert.equal(id(after.createdAt), id(before.createdAt));
+  assert.equal(id(after.startedAt), id(before.startedAt));
+  assert(after.updatedAt instanceof Date);
+  assert.equal(after.endedAt, null);
+  assert.equal(after.cancelledAt, null);
+
+  await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/next-stop`).expect(409, {
+    error: { code: 'GUIDE_SESSION_AT_FINAL_STOP', message: 'This session is already at the final stop' },
+  });
+  await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/end`).expect(200);
+  await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/next-stop`).expect(409);
+
+  const scheduled = await createSession(guide.agent, route._id).expect(201);
+  await guide.agent.post(`/api/guide-sessions/${scheduled.body.data.id}/next-stop`).expect(409);
+  await guide.agent.post(`/api/guide-sessions/${scheduled.body.data.id}/cancel`).expect(200);
+  await guide.agent.post(`/api/guide-sessions/${scheduled.body.data.id}/next-stop`).expect(409);
+});
+
+test('GuideSession concurrent final-slot joins do not exceed maxParticipants', async () => {
+  const guide = await createGuide('guide-session-race-guide@example.com');
+  const route = await createRoute(guide.userId);
+  const session = await createSession(guide.agent, route._id, { maxParticipants: 1 }).expect(201);
+  const first = await register('guide-session-race-a@example.com');
+  const second = await register('guide-session-race-b@example.com');
+
+  const results = await Promise.all([
+    first.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }),
+    second.agent.post('/api/guide-sessions/join').send({ joinCode: session.body.data.joinCode }),
+  ]);
+
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+  const stored = await database.models.GuideSession.findById(session.body.data.id).lean();
+  assert.equal(stored.participants.filter(participant => participant.status === 'joined').length, 1);
 });

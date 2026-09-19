@@ -11,6 +11,8 @@ import { createPlaceRepository } from './repositories/placeRepository.js';
 import { createOrsService } from './services/orsService.js';
 import { createAiRecommendationService } from './services/aiRecommendationService.js';
 import { createHeritageVisionService } from './services/heritageVisionService.js';
+import { createProductVisionService } from './services/productVisionService.js';
+import { createFairPriceService } from './services/fairPriceService.js';
 import { createCloudinaryStorage } from './services/mediaStorage.js';
 import { createFeedRepository } from './repositories/feedRepository.js';
 
@@ -36,6 +38,8 @@ const app = createApp({
   routeService: createOrsService(config),
   aiRecommendationService: createAiRecommendationService(config),
   heritageVisionService: createHeritageVisionService(config),
+  productVisionService: createProductVisionService(config),
+  fairPriceService: createFairPriceService(),
   adminApiToken: config.adminApiToken,
 });
 let closing = false;

@@ -74,7 +74,19 @@ const places = [
   { placeId: 'dome-of-the-rock', slug: 'dome-of-the-rock', title: 'Dome of the Rock', subtitle: 'Al-Haram Al-Sharif', image: DOME_IMG, distance: '12 min', accessibilityStatus: 'unknown' },
 ];
 
-export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate }) {
+export default function HomeScreen({
+  currentJourney,
+  guidedSession,
+  guidedSessionCount = 0,
+  onNavigate,
+  onStartBuilder,
+  onViewPlace,
+  onExploreTheme,
+  onOpenJourneyTemplate,
+  onJoinGuideSession,
+  onOpenGuidedSession,
+  onOpenGuidedSessions,
+}) {
   const [activeTheme, setActiveTheme] = useState(null);
   const [pendingJourney, setPendingJourney] = useState(null);
   const activeProgress = journeyProgress(currentJourney);
@@ -124,6 +136,35 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
         </span>
         <span className="active-journey__link">{hasJourney ? 'Continue' : 'Plan'} <span aria-hidden="true">›</span></span>
       </button>
+
+      <button type="button" className="home-guided-entry pressable" onClick={onJoinGuideSession}>
+        <span aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" />
+            <path d="M9 3v15M15 6v15" />
+          </svg>
+        </span>
+        <span>
+          <strong>Join a guided journey</strong>
+          <small>Use the session code shared by your guide</small>
+        </span>
+      </button>
+
+      {guidedSession && (
+        <section className="home-guided-active" aria-labelledby="home-guided-active-title">
+          <div>
+            <p className="stop-label">{guidedSession.status === 'live' ? 'Live now' : 'My guided journey'}</p>
+            <h2 id="home-guided-active-title">{guidedSessionTitle(guidedSession)}</h2>
+            <p>{guidedSessionMeta(guidedSession)}</p>
+          </div>
+          <div className="home-guided-active__actions">
+            <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => onOpenGuidedSession?.(guidedSession)}>Open</button>
+            {guidedSessionCount > 1 && (
+              <button type="button" className="updated-secondary pressable" onClick={onOpenGuidedSessions}>My Guided Journeys</button>
+            )}
+          </div>
+        </section>
+      )}
 
       <div className="home-section">
         <p className="type-label">Browse by theme</p>
@@ -181,6 +222,21 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
       )}
     </section>
   );
+}
+
+function guidedSessionTitle(session) {
+  return session?.routeTitle || session?.routeSnapshot?.title || 'Guided journey';
+}
+
+function guidedSessionMeta(session) {
+  const guide = session?.guide?.publicName || 'QudsPath guide';
+  if (session?.status === 'live') return `${guide} - in progress`;
+  if (!session?.scheduledAt) return `${guide} - time set by guide`;
+  try {
+    return `${guide} - ${new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.scheduledAt))}`;
+  } catch {
+    return `${guide} - time set by guide`;
+  }
 }
 
 function journeyProgress(journey) {

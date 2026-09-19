@@ -1,3 +1,5 @@
+import { requestOpenAiCompatibleVisionJson, VisionProviderError } from './openAiCompatibleVisionClient.js';
+
 const STATUSES = new Set(['identified', 'uncertain', 'unsupported']);
 const MATCH_TYPES = new Set(['exact', 'category', 'none']);
 const CATEGORIES = new Set(['landmark', 'mosque', 'church', 'market', 'gate', 'street', 'craft', 'food', 'museum', 'neighborhood', 'artifact', 'inscription', 'other']);
@@ -131,19 +133,6 @@ export function normalizeHeritageVisionResult(raw = {}, context = {}) {
   };
 }
 
-function parseJsonObject(value) {
-  if (value && typeof value === 'object') return value;
-  const textValue = String(value || '').trim();
-  const first = textValue.indexOf('{');
-  const last = textValue.lastIndexOf('}');
-  if (first < 0 || last <= first) throw new HeritageVisionError('VISION_INVALID_RESPONSE', 'Vision provider returned an invalid response', { status: 502 });
-  return JSON.parse(textValue.slice(first, last + 1));
-}
-
-function dataUrl(buffer, mimeType) {
-  return `data:${mimeType};base64,${Buffer.from(buffer).toString('base64')}`;
-}
-
 function contextSummary(context = {}) {
   const stopName = context.currentStop?.name?.en || context.currentStop?.name?.ar || context.currentStop?.slug || '';
   const interests = Array.isArray(context.journey?.interests) ? context.journey.interests.join(', ') : '';
@@ -176,31 +165,29 @@ function mockResult(context = {}) {
 }
 
 async function callOpenAiCompatible(config, { imageBuffer, mimeType, context, signal, fetchImpl }) {
-  const endpoint = String(config.heritageVisionEndpoint || '').trim();
-  const apiKey = String(config.heritageVisionApiKey || '').trim();
-  if (!endpoint || !apiKey) throw new HeritageVisionError('VISION_NOT_CONFIGURED', 'Vision provider is not configured', { status: 503 });
   const summary = contextSummary(context);
   const schemaInstruction = 'Return only JSON with keys: status identified|uncertain|unsupported, matchType exact|category|none, category landmark|mosque|church|market|gate|street|craft|food|museum|neighborhood|artifact|inscription|other, subject {en,ar}, confidence number 0..1, confidenceLabel high|possible|uncertain, observations string[], explanation {en,ar}, heritageRelevance {en,ar}, visibleText string[], limitations string[], retakeHint {en,ar}. Be conservative. Do not identify private people. Never use 1.0 confidence. For Jerusalem Old City gates, they are visually similar: unless the image shows distinctive signage or unmistakable architectural evidence, return status uncertain, matchType category, category gate, and subject like Historic Old City gate rather than a specific gate name. If the image appears to conflict with the current stop, explain the uncertainty instead of overriding the journey context.';
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: config.heritageVisionModel || 'gpt-4o-mini',
-      temperature: 0.1,
-      messages: [
-        { role: 'system', content: 'You are a conservative Jerusalem heritage guide. Your first job is to avoid confident wrong identifications. Use uncertainty when landmarks are visually similar, especially Old City gates.' },
-        { role: 'user', content: [
-          { type: 'text', text: `${schemaInstruction}\nContext: current stop=${summary.stopName || 'unknown'}, interests=${summary.interests || 'none'}, coordinates=${summary.coordinates}, preferred language=${summary.preferredLanguage}.` },
-          { type: 'image_url', image_url: { url: dataUrl(imageBuffer, mimeType) } },
-        ] },
-      ],
-    }),
-    signal,
-  });
-  if (!response.ok) throw new HeritageVisionError('VISION_PROVIDER_UNAVAILABLE', 'Vision provider is temporarily unavailable', { status: response.status === 429 ? 503 : 502 });
-  const payload = await response.json();
-  const content = payload?.choices?.[0]?.message?.content;
-  return normalizeHeritageVisionResult(parseJsonObject(content), context);
+  const contextPrompt = schemaInstruction
+    + '\nContext: current stop=' + (summary.stopName || 'unknown')
+    + ', interests=' + (summary.interests || 'none')
+    + ', coordinates=' + summary.coordinates
+    + ', preferred language=' + summary.preferredLanguage + '.';
+  try {
+    const raw = await requestOpenAiCompatibleVisionJson(config, {
+      imageBuffer,
+      mimeType,
+      systemPrompt: 'You are a conservative Jerusalem heritage guide. Your first job is to avoid confident wrong identifications. Use uncertainty when landmarks are visually similar, especially Old City gates.',
+      userPrompt: contextPrompt,
+      signal,
+      fetchImpl,
+    });
+    return normalizeHeritageVisionResult(raw, context);
+  } catch (error) {
+    if (error instanceof VisionProviderError) {
+      throw new HeritageVisionError(error.code, error.message, { status: error.status });
+    }
+    throw error;
+  }
 }
 
 export function createHeritageVisionService(config = {}, { fetchImpl = globalThis.fetch } = {}) {

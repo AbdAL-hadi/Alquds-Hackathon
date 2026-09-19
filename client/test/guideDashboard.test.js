@@ -17,11 +17,19 @@ const routes = [
   { id: 'archived-1', title: 'Archived walk', status: 'archived', visibility: 'private', languages: ['ar'], stops: [{}, {}], updatedAt: '2026-09-03T00:00:00.000Z' },
 ];
 
+const sessions = [
+  { id: 'scheduled-1', status: 'scheduled', visibility: 'private', scheduledAt: '2026-10-01T09:00:00.000Z', maxParticipants: 20, participantCount: 0, joinCode: 'ABC123', routeSnapshot: { title: 'Scheduled walk', stops: [{}, {}], durationSeconds: 900 } },
+  { id: 'live-1', status: 'live', visibility: 'public', scheduledAt: null, maxParticipants: 12, participantCount: 0, joinCode: 'LIVE12', routeSnapshot: { title: 'Live walk', stops: [{}, {}, {}], durationSeconds: 1200 } },
+  { id: 'ended-1', status: 'ended', visibility: 'public', scheduledAt: null, maxParticipants: 10, participantCount: 0, joinCode: 'ENDED1', routeSnapshot: { title: 'Ended walk', stops: [{}, {}], durationSeconds: 600 } },
+  { id: 'cancelled-1', status: 'cancelled', visibility: 'private', scheduledAt: null, maxParticipants: 8, participantCount: 0, joinCode: 'CANCEL', routeSnapshot: { title: 'Cancelled walk', stops: [{}, {}], durationSeconds: 600 } },
+];
+
 async function loadModules() {
   const vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), server: { middlewareMode: true }, appType: 'custom' });
   const modules = {
     GuideDashboard: (await vite.ssrLoadModule('/src/GuideDashboard.jsx')).default,
     filterGuideRoutes: (await vite.ssrLoadModule('/src/GuideDashboard.jsx')).filterGuideRoutes,
+    filterGuideSessions: (await vite.ssrLoadModule('/src/GuideDashboard.jsx')).filterGuideSessions,
     guideRouteCounts: (await vite.ssrLoadModule('/src/GuideDashboard.jsx')).guideRouteCounts,
     BottomNav: (await vite.ssrLoadModule('/src/BottomNav.jsx')).default,
   };
@@ -46,11 +54,21 @@ test('bottom navigation swaps Journey for Guide only for tour guides', async () 
 test('main wires Guide tab to Guide Dashboard and keeps normal Journey fallback', () => {
   assert.match(main, /import GuideDashboard from '\.\/GuideDashboard\.jsx'/);
   assert.match(main, /import GuideRouteEditor from '\.\/GuideRouteEditor\.jsx'/);
+  assert.match(main, /import \{ GuideSessionCreate, GuideSessionDetails, GuideSessionJoin, GuideSessionLive, GuideSessionParticipant, MyGuidedSessions \} from '\.\/GuideSessionScreen\.jsx'/);
   assert.match(main, /tab === 'guide'[\s\S]*setView\(currentUser\?\.role === 'tour_guide' \? 'guide-dashboard' : 'journey'\)/);
-  assert.match(main, /view === 'guide-dashboard' \|\| view === 'guide-route-editor'/);
+  assert.match(main, /guide-session-create/);
+  assert.match(main, /guide-session-live/);
+  assert.match(main, /guide-session-details/);
+  assert.match(main, /participant-guide-session/);
+  assert.match(main, /guided-sessions/);
   assert.match(main, /currentUser\?\.role !== 'tour_guide'/);
   assert.match(main, /<GuideDashboard/);
   assert.match(main, /<GuideRouteEditor/);
+  assert.match(main, /<GuideSessionCreate/);
+  assert.match(main, /<GuideSessionLive/);
+  assert.match(main, /<GuideSessionDetails/);
+  assert.match(main, /<GuideSessionParticipant/);
+  assert.match(main, /<MyGuidedSessions/);
   assert.match(main, /<JourneyScreen/);
   assert.match(main, /<HomeScreen/);
   assert.match(main, /<ProfileScreen/);
@@ -61,10 +79,15 @@ test('GuideDashboard counts, filters, empty, error, and verified states render',
   try {
     assert.deepEqual(modules.guideRouteCounts(routes), { draft: 1, published: 1, archived: 1 });
     assert.deepEqual(modules.filterGuideRoutes(routes, 'published').map(route => route.id), ['published-1']);
+    assert.deepEqual(modules.filterGuideSessions(sessions, 'upcoming').map(session => session.id), ['scheduled-1']);
+    assert.deepEqual(modules.filterGuideSessions(sessions, 'live').map(session => session.id), ['live-1']);
+    assert.deepEqual(modules.filterGuideSessions(sessions, 'past').map(session => session.id), ['ended-1', 'cancelled-1']);
 
     const user = { role: 'tour_guide', displayName: 'Mariam', guideProfile: { publicName: 'Old City Guide', verificationStatus: 'verified' } };
-    const html = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: routes }));
+    const html = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: routes, initialSessions: sessions }));
     assert.match(html, /Guide/);
+    assert.match(html, /Routes/);
+    assert.match(html, /Sessions/);
     assert.match(html, /Old City Guide/);
     assert.match(html, /Verified Guide/);
     assert.match(html, /Draft walk/);
@@ -75,6 +98,7 @@ test('GuideDashboard counts, filters, empty, error, and verified states render',
     assert.match(html, /Archived/);
     assert.match(html, /Delete/);
     assert.match(html, /Archive/);
+    assert.match(html, /Create Session/);
     assert.match(html, />View</);
     assert.doesNotMatch(html, /View \/ Edit/);
     assert.match(html, /1\.8 km/);
@@ -82,11 +106,19 @@ test('GuideDashboard counts, filters, empty, error, and verified states render',
     assert.match(html, /Not calculated yet/);
     assert.doesNotMatch(html, /0\.0 km|0 min/);
 
-    const empty = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: [] }));
+    const sessionHtml = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: routes, initialSessions: sessions, initialSection: 'sessions' }));
+    assert.match(sessionHtml, /Scheduled walk/);
+    assert.match(sessionHtml, /Start/);
+    assert.match(sessionHtml, /Manage\/View/);
+    assert.match(sessionHtml, /Cancel/);
+    assert.doesNotMatch(sessionHtml, /Live walk|Ended walk|Cancelled walk/);
+    assert.doesNotMatch(sessionHtml, /Next Stop|participant names|QR|earnings|bookings/);
+
+    const empty = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: [], initialSessions: [] }));
     assert.match(empty, /Create your first guided route/);
     assert.match(empty, /Build a route from places in Jerusalem/);
 
-    const error = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: [], initialStatus: 'error', initialError: 'Forbidden' }));
+    const error = renderToStaticMarkup(createElement(modules.GuideDashboard, { currentUser: user, initialRoutes: [], initialSessions: [], initialStatus: 'error', initialError: 'Forbidden' }));
     assert.match(error, /Could not load routes/);
     assert.match(error, /Retry/);
   } finally {
@@ -96,10 +128,14 @@ test('GuideDashboard counts, filters, empty, error, and verified states render',
 
 test('GuideDashboard source uses API loading and supported lifecycle actions only', () => {
   assert.match(dashboardSource, /getGuideRoutes\(\)/);
+  assert.match(dashboardSource, /getGuideSessions\(\)/);
   assert.match(dashboardSource, /deleteGuideRoute\(route\.id\)/);
   assert.match(dashboardSource, /archiveGuideRoute\(route\.id\)/);
+  assert.match(dashboardSource, /startGuideSession\(session\.id\)/);
+  assert.match(dashboardSource, /cancelGuideSession\(session\.id\)/);
   assert.doesNotMatch(dashboardSource, /window\.confirm/);
-  assert.doesNotMatch(dashboardSource, /GuideSession|join code|participants|earnings|reviews|QR/);
+  assert.doesNotMatch(dashboardSource, /Next Stop|previous stop|join-by-code|earnings|reviews|QR|WebSocket|polling/);
   assert.match(styles, /\.guide-dashboard/);
+  assert.match(styles, /\.guide-section-tabs/);
   assert.match(styles, /min-height: 48px/);
 });

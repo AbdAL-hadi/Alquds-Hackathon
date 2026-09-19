@@ -21,12 +21,14 @@ import JourneyUpdated from './JourneyUpdated.jsx';
 import JourneyScreen from './JourneyScreen.jsx';
 import GuideDashboard from './GuideDashboard.jsx';
 import GuideRouteEditor from './GuideRouteEditor.jsx';
+import { GuideSessionCreate, GuideSessionDetails, GuideSessionJoin, GuideSessionLive, GuideSessionParticipant, MyGuidedSessions } from './GuideSessionScreen.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
 import MapScreen from './MapScreen.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
 import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, rebuildJourney, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
+import { getMyGuidedSessions } from './guideSessionsApi.js';
 import { getPlace } from './placesApi.js';
 import { GUEST_SESSION_ID } from './session.js';
 import 'leaflet/dist/leaflet.css';
@@ -42,8 +44,17 @@ function App() {
   const [builderData, setBuilderData] = useState({});
   const [currentJourney, setCurrentJourney] = useState(null);
   const [selectedGuideRouteId, setSelectedGuideRouteId] = useState(null);
+  const [selectedGuideRoute, setSelectedGuideRoute] = useState(null);
+  const [selectedGuideSession, setSelectedGuideSession] = useState(null);
+  const [selectedParticipantSession, setSelectedParticipantSession] = useState(null);
+  const [guidedSessions, setGuidedSessions] = useState([]);
+  const [guidedSessionsStatus, setGuidedSessionsStatus] = useState('idle');
+  const [guidedSessionsError, setGuidedSessionsError] = useState('');
+  const [guideDashboardSection, setGuideDashboardSection] = useState('routes');
   const [navigationTargetId, setNavigationTargetId] = useState(null);
   const [autoNavigate, setAutoNavigate] = useState(false);
+  const [pendingAuthView, setPendingAuthView] = useState(null);
+  const [authPrompt, setAuthPrompt] = useState('');
   const [openFeedUpload, setOpenFeedUpload] = useState(false);
   const [builderError, setBuilderError] = useState('');
   const [builderLoading, setBuilderLoading] = useState(false);
@@ -79,6 +90,22 @@ function App() {
   };
 
   const journeyIdentity = (user = currentUser) => (user ? { authenticated: true } : { sessionId: GUEST_SESSION_ID });
+
+  const loadGuidedSessions = async () => {
+    setGuidedSessionsStatus('loading');
+    setGuidedSessionsError('');
+    try {
+      const response = await getMyGuidedSessions();
+      const sessions = response.data || [];
+      setGuidedSessions(sessions);
+      setGuidedSessionsStatus('ready');
+      return sessions;
+    } catch (error) {
+      setGuidedSessionsError(error.message || 'Could not load guided journeys.');
+      setGuidedSessionsStatus('error');
+      return [];
+    }
+  };
 
   const loadJourneySummaries = async (user = currentUser, { throwOnError = false } = {}) => {
     setJourneysStatus('loading');
@@ -122,9 +149,13 @@ function App() {
     }
     if (user) {
       await loadProfile();
+      await loadGuidedSessions();
     } else {
       setPassport(null);
       setProfile(null);
+      setGuidedSessions([]);
+      setGuidedSessionsError('');
+      setGuidedSessionsStatus('idle');
       setProfileError('');
       setProfileStatus('idle');
     }
@@ -151,6 +182,11 @@ function App() {
     setCurrentUser(user);
     await restoreUserData(user);
     setAuthStatus('authenticated');
+    if (pendingAuthView) {
+      setView(pendingAuthView);
+      setPendingAuthView(null);
+      setAuthPrompt('');
+    }
   };
 
   const handleLogout = async () => {
@@ -159,6 +195,7 @@ function App() {
       setPassport(null);
       setCurrentJourney(null);
       setJourneySummaries([]);
+      setGuidedSessions([]);
       setProfile(null);
       setProfileStatus('idle');
       setView('profile');
@@ -206,6 +243,30 @@ function App() {
   const goHome = () => {
     window.history.replaceState(null, '', window.location.pathname);
     setView('home');
+  };
+  const openGuideSessionJoin = () => {
+    if (!currentUser) {
+      setAuthPrompt('Sign in to join a guided journey.');
+      setPendingAuthView('guide-session-join');
+      setView('profile');
+      return;
+    }
+    setView('guide-session-join');
+  };
+  const openParticipantSession = (session) => {
+    if (!session?.id) return;
+    setSelectedParticipantSession(session);
+    setView('participant-guide-session');
+  };
+  const openMyGuidedSessions = () => {
+    if (!currentUser) {
+      setAuthPrompt('Sign in to view your guided journeys.');
+      setPendingAuthView('guided-sessions');
+      setView('profile');
+      return;
+    }
+    void loadGuidedSessions();
+    setView('guided-sessions');
   };
   const openPlaceDetail = (placeOrId, backView = 'explore', preview = null) => {
     const place = placeOrId && typeof placeOrId === 'object' ? placeOrId : preview;
@@ -491,7 +552,7 @@ function App() {
     if (view === 'feed') return 'feed';
     if (view === 'map') return 'map';
     if (view === 'profile' || view === 'passport') return 'profile';
-    if (currentUser?.role === 'tour_guide' && (view === 'guide-dashboard' || view === 'guide-route-editor')) return 'guide';
+    if (currentUser?.role === 'tour_guide' && (view === 'guide-dashboard' || view === 'guide-route-editor' || view === 'guide-session-create' || view === 'guide-session-live' || view === 'guide-session-details')) return 'guide';
     if (view.startsWith('builder') || ['generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
     return 'home';
   })();
@@ -625,7 +686,7 @@ function App() {
     );
   }
 
-  if (view === 'guide-dashboard' || view === 'guide-route-editor') {
+  if (view === 'guide-dashboard' || view === 'guide-route-editor' || view === 'guide-session-create' || view === 'guide-session-live' || view === 'guide-session-details') {
     if (currentUser?.role !== 'tour_guide') {
       return renderShell(
         <JourneyScreen
@@ -656,17 +717,105 @@ function App() {
         />
       );
     }
+    if (view === 'guide-session-create') {
+      return renderShell(
+        <GuideSessionCreate
+          route={selectedGuideRoute}
+          onBack={() => {
+            setGuideDashboardSection('routes');
+            setView('guide-dashboard');
+          }}
+          onOpenSessions={() => {
+            setGuideDashboardSection('sessions');
+            setView('guide-dashboard');
+          }}
+          onOpenLiveSession={(session) => {
+            setSelectedGuideSession(session);
+            setView('guide-session-live');
+          }}
+        />
+      );
+    }
+    if (view === 'guide-session-live') {
+      return renderShell(
+        <GuideSessionLive
+          sessionId={selectedGuideSession?.id}
+          initialSession={selectedGuideSession}
+          onBack={() => {
+            setGuideDashboardSection('sessions');
+            setView('guide-dashboard');
+          }}
+          onOpenSessionDetails={(session) => {
+            setSelectedGuideSession(session);
+            setView('guide-session-details');
+          }}
+        />
+      );
+    }
+    if (view === 'guide-session-details') {
+      return renderShell(
+        <GuideSessionDetails
+          sessionId={selectedGuideSession?.id}
+          initialSession={selectedGuideSession}
+          onBack={() => {
+            setGuideDashboardSection('sessions');
+            setView('guide-dashboard');
+          }}
+        />
+      );
+    }
     return renderShell(
       <GuideDashboard
         currentUser={currentUser}
+        initialSection={guideDashboardSection}
         onCreateRoute={() => {
           setSelectedGuideRouteId(null);
+          setSelectedGuideRoute(null);
+          setGuideDashboardSection('routes');
           setView('guide-route-editor');
         }}
         onEditRoute={(route) => {
           setSelectedGuideRouteId(route?.id || null);
+          setSelectedGuideRoute(route || null);
           setView('guide-route-editor');
         }}
+        onCreateSession={(route) => {
+          setSelectedGuideRoute(route || null);
+          setView('guide-session-create');
+        }}
+        onOpenLiveSession={(session) => {
+          setSelectedGuideSession(session || null);
+          setView('guide-session-live');
+        }}
+        onOpenSessionDetails={(session) => {
+          setSelectedGuideSession(session || null);
+          setView('guide-session-details');
+        }}
+      />
+    );
+  }
+
+  if (view === 'guide-session-join') {
+    return renderShell(<GuideSessionJoin onBack={goHome} onDone={goHome} onOpenJourney={(session) => {
+      setGuidedSessions(current => [session, ...current.filter(item => item.id !== session.id)]);
+      openParticipantSession(session);
+      void loadGuidedSessions();
+    }} />);
+  }
+
+  if (view === 'participant-guide-session') {
+    return renderShell(<GuideSessionParticipant sessionId={selectedParticipantSession?.id} initialSession={selectedParticipantSession} onBack={goHome} />);
+  }
+
+  if (view === 'guided-sessions') {
+    return renderShell(
+      <MyGuidedSessions
+        sessions={guidedSessions}
+        loading={guidedSessionsStatus === 'loading'}
+        error={guidedSessionsError}
+        onBack={goHome}
+        onOpenSession={openParticipantSession}
+        onRetry={loadGuidedSessions}
       />
     );
   }
@@ -711,6 +860,8 @@ function App() {
         onLogout={handleLogout}
         onUpdateProfile={handleProfileUpdate}
         onOpenJourney={openOwnedJourney}
+        authPrompt={authPrompt}
+        initialAuthMode={pendingAuthView ? 'login' : null}
       />
     );
   }
@@ -810,8 +961,30 @@ function App() {
       onViewPlace={(placeId, preview) => openPlaceDetail(placeId, 'home', preview)}
       onExploreTheme={(filter) => openFeedExplore(filter)}
       onOpenJourneyTemplate={openCuratedJourney}
+      onJoinGuideSession={openGuideSessionJoin}
+      guidedSession={preferredGuidedSession(guidedSessions)}
+      guidedSessionCount={activeGuidedSessions(guidedSessions).length}
+      onOpenGuidedSession={openParticipantSession}
+      onOpenGuidedSessions={openMyGuidedSessions}
     />
   );
+}
+
+function activeGuidedSessions(sessions = []) {
+  return sessions.filter(session => session.status === 'live' || session.status === 'scheduled');
+}
+
+function preferredGuidedSession(sessions = []) {
+  const active = activeGuidedSessions(sessions);
+  const live = active.find(session => session.status === 'live');
+  if (live) return live;
+  const scheduled = active.filter(session => session.status === 'scheduled');
+  return scheduled.sort((a, b) => {
+    const aTime = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+    const bTime = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+    if (aTime !== bTime) return aTime - bTime;
+    return String(a.id).localeCompare(String(b.id));
+  })[0] || null;
 }
 
 createRoot(document.getElementById('root')).render(

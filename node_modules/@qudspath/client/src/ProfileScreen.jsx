@@ -69,13 +69,15 @@ export default function ProfileScreen({
   profile,
   loading = false,
   error = '',
+  authPrompt = '',
+  initialAuthMode = null,
   onRetry,
   onAuthenticated,
   onLogout,
   onUpdateProfile,
   onOpenJourney,
 }) {
-  const [authMode, setAuthMode] = useState(null);
+  const [authMode, setAuthMode] = useState(initialAuthMode);
   const [editing, setEditing] = useState(false);
   const [deleteId, setDeleteId] = useState('');
   const [actionError, setActionError] = useState('');
@@ -91,11 +93,16 @@ export default function ProfileScreen({
     setAvatarUrl(user.avatarUrl || '');
   }, [profile?.user, currentUser]);
 
+  useEffect(() => {
+    if (!currentUser && initialAuthMode) setAuthMode(initialAuthMode);
+  }, [currentUser, initialAuthMode]);
+
   if (!currentUser) {
     if (authMode) {
       return (
         <section className="profile-screen" dir="rtl">
           <button type="button" className="profile-back pressable" onClick={() => setAuthMode(null)}>{AR_BACK_TO_PROFILE}</button>
+          {authPrompt && <p className="profile-auth-context" role="status">{authPrompt}</p>}
           <AccountAccessScreen initialMode={authMode} onAuthenticated={onAuthenticated} onCancel={() => setAuthMode(null)} />
         </section>
       );
@@ -105,6 +112,7 @@ export default function ProfileScreen({
         <p className="stop-label">QudsPath</p>
         <span className="profile-welcome__mark" aria-hidden="true"><ProfileIcon /></span>
         <h1 id="profile-welcome-title">{AR_PROFILE}</h1>
+        {authPrompt && <p className="profile-auth-context" role="status">{authPrompt}</p>}
         <p>{AR_PROFILE_COPY}</p>
         <div className="profile-welcome__actions">
           <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => setAuthMode('login')}>{AR_LOGIN}</button>

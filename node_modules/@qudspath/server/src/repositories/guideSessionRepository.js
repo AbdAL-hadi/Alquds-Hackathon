@@ -6,6 +6,7 @@ const OBJECT_ID = /^[a-f\d]{24}$/i;
 const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const JOIN_CODE_LENGTH = 6;
 const JOIN_CODE_RETRIES = 8;
+const JOINABLE_STATUSES = ['scheduled', 'live'];
 
 function id(value) {
   return value == null ? null : String(value);
@@ -33,6 +34,20 @@ function isDuplicateKey(err) {
 
 function isVerifiedGuide(user) {
   return user?.role === 'tour_guide' && user?.guideProfile?.verificationStatus === 'verified';
+}
+
+function normalizeJoinCode(value) {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z2-9]{6}$/.test(code) ? code : null;
+}
+
+function activeParticipants(participants = []) {
+  return participants.filter(participant => participant.status === 'joined');
+}
+
+function alreadyJoined(session, userId) {
+  return activeParticipants(session.participants).some(participant => id(participant.userId) === id(userId));
 }
 
 function normalizeDate(value, field) {
@@ -119,6 +134,93 @@ function presentMeetingPoint(meetingPoint) {
   };
 }
 
+function presentGuideProfile(user) {
+  const profile = user?.guideProfile || {};
+  return {
+    publicName: profile.publicName || user?.displayName || 'QudsPath guide',
+    profilePhotoUrl: profile.profilePhotoUrl || null,
+    bio: profile.bio || null,
+    languages: profile.languages || [],
+    yearsOfExperience: profile.yearsOfExperience ?? null,
+    certification: profile.certification || null,
+    verificationStatus: profile.verificationStatus || null,
+  };
+}
+
+function presentPublicPlace(place) {
+  if (!place) return null;
+  return {
+    id: id(place._id),
+    slug: place.slug,
+    name: place.name,
+    description: place.description,
+    imageUrl: place.imageUrl || null,
+    location: place.location || null,
+    placeType: place.placeType || 'attraction',
+    category: place.category || null,
+    visitMinutes: place.visitMinutes ?? null,
+  };
+}
+
+async function participantPlaces(Place, routeSnapshot) {
+  const ids = [
+    ...(routeSnapshot?.stops || []).map(stop => id(stop.placeId)),
+    routeSnapshot?.meetingPoint?.type === 'place' ? id(routeSnapshot.meetingPoint.placeId) : null,
+  ].filter(validObjectId);
+  const places = ids.length ? await Place.find({ _id: { $in: [...new Set(ids)] } }).select('_id slug name description imageUrl location placeType category visitMinutes').lean() : [];
+  return new Map(places.map(place => [id(place._id), presentPublicPlace(place)]));
+}
+
+async function presentParticipantSession(session, { Place, User }, userId) {
+  const routeSnapshot = session.routeSnapshot || {};
+  const places = await participantPlaces(Place, routeSnapshot);
+  const guide = await User.findById(session.guideId).select('displayName guideProfile').lean();
+  const participantCount = activeParticipants(session.participants).length;
+  const capacityRemaining = Math.max(0, (session.maxParticipants || 0) - participantCount);
+  const meetingPoint = presentMeetingPoint(routeSnapshot.meetingPoint);
+  const meetingPlace = meetingPoint?.type === 'place' ? places.get(id(meetingPoint.placeId)) || null : null;
+  return {
+    id: id(session._id),
+    routeTitle: routeSnapshot.title,
+    routeDescription: routeSnapshot.description || null,
+    guide: presentGuideProfile(guide),
+    status: session.status,
+    scheduledAt: session.scheduledAt || null,
+    startedAt: session.startedAt || null,
+    endedAt: session.endedAt || null,
+    cancelledAt: session.cancelledAt || null,
+    visibility: session.visibility,
+    meetingPoint: meetingPoint ? { ...meetingPoint, place: meetingPlace } : null,
+    stopCount: (routeSnapshot.stops || []).length,
+    stops: (routeSnapshot.stops || []).map(stop => ({
+      placeId: id(stop.placeId),
+      place: places.get(id(stop.placeId)) || null,
+    })),
+    geometry: routeSnapshot.geometry || null,
+    routeSource: routeSnapshot.routeSource || null,
+    distanceMeters: routeSnapshot.distanceMeters ?? null,
+    durationSeconds: routeSnapshot.durationSeconds ?? null,
+    currentStopIndex: session.currentStopIndex ?? null,
+    participantCount,
+    maxParticipants: session.maxParticipants,
+    capacityRemaining,
+    isFull: capacityRemaining <= 0,
+    alreadyJoined: alreadyJoined(session, userId),
+    languages: routeSnapshot.languages || [],
+  };
+}
+
+function sortParticipantSessions(a, b) {
+  if (a.status === 'live' && b.status !== 'live') return -1;
+  if (b.status === 'live' && a.status !== 'live') return 1;
+  if (a.status === 'scheduled' && b.status !== 'scheduled') return -1;
+  if (b.status === 'scheduled' && a.status !== 'scheduled') return 1;
+  const aTime = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+  const bTime = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+  if (aTime !== bTime) return aTime - bTime;
+  return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+}
+
 function presentSnapshot(routeSnapshot) {
   return {
     title: routeSnapshot.title,
@@ -138,6 +240,7 @@ function presentSnapshot(routeSnapshot) {
 }
 
 function presentGuideSession(session) {
+  const participantCount = activeParticipants(session.participants || []).length;
   return {
     id: id(session._id),
     guideRouteId: id(session.guideRouteId),
@@ -147,7 +250,7 @@ function presentGuideSession(session) {
     status: session.status,
     scheduledAt: session.scheduledAt || null,
     maxParticipants: session.maxParticipants,
-    participantCount: (session.participants || []).length,
+    participantCount,
     currentStopIndex: session.currentStopIndex ?? null,
     startedAt: session.startedAt || null,
     endedAt: session.endedAt || null,
@@ -159,6 +262,15 @@ function presentGuideSession(session) {
 
 export function createGuideSessionRepository(models, { generateJoinCode = createJoinCode } = {}) {
   const { GuideSession, GuideRoute, Place } = models;
+
+  const capacityFilter = {
+    $expr: {
+      $lt: [
+        { $size: { $filter: { input: '$participants', as: 'participant', cond: { $eq: ['$$participant.status', 'joined'] } } } },
+        '$maxParticipants',
+      ],
+    },
+  };
 
   async function createWithJoinCode(doc) {
     for (let attempt = 0; attempt < JOIN_CODE_RETRIES; attempt += 1) {
@@ -229,6 +341,72 @@ export function createGuideSessionRepository(models, { generateJoinCode = create
       return session ? { data: presentGuideSession(session) } : { error: 'GUIDE_SESSION_NOT_FOUND' };
     },
 
+    async previewByJoinCode(joinCode, userId) {
+      const code = normalizeJoinCode(joinCode);
+      if (!code) return { error: 'INVALID_JOIN_CODE' };
+      const session = await GuideSession.findOne({ joinCode: code }).lean();
+      if (!session) return { error: 'GUIDE_SESSION_NOT_FOUND' };
+      if (!JOINABLE_STATUSES.includes(session.status)) return { error: 'GUIDE_SESSION_NOT_JOINABLE' };
+      return { data: await presentParticipantSession(session, models, userId) };
+    },
+
+    async listParticipantSessions(userId, filters = {}) {
+      const query = { participants: { $elemMatch: { userId, status: 'joined' } } };
+      if (filters.status !== undefined) {
+        if (!SESSION_STATUSES.includes(filters.status)) return { error: 'INVALID_QUERY', details: [error('status', 'Invalid status filter')] };
+        query.status = filters.status;
+      }
+      const sessions = await GuideSession.find(query).sort({ scheduledAt: 1, createdAt: -1, _id: -1 }).lean();
+      const sorted = sessions.sort(sortParticipantSessions);
+      return {
+        data: await Promise.all(sorted.map(session => presentParticipantSession(session, models, userId))),
+        meta: { count: sorted.length },
+      };
+    },
+
+    async findParticipantSessionById(sessionId, userId) {
+      const session = await GuideSession.findOne({
+        _id: sessionId,
+        participants: { $elemMatch: { userId, status: 'joined' } },
+      }).lean();
+      return session ? { data: await presentParticipantSession(session, models, userId) } : { error: 'GUIDE_SESSION_NOT_FOUND' };
+    },
+
+    async joinByCode(joinCode, userId) {
+      const code = normalizeJoinCode(joinCode);
+      if (!code) return { error: 'INVALID_JOIN_CODE' };
+      const session = await GuideSession.findOne({ joinCode: code }).lean();
+      if (!session) return { error: 'GUIDE_SESSION_NOT_FOUND' };
+      if (!JOINABLE_STATUSES.includes(session.status)) return { error: 'GUIDE_SESSION_NOT_JOINABLE' };
+      if (id(session.guideId) === id(userId)) return { error: 'GUIDE_CANNOT_JOIN_OWN_SESSION' };
+      if (alreadyJoined(session, userId)) return { data: await presentParticipantSession(session, models, userId) };
+      if (activeParticipants(session.participants).length >= session.maxParticipants) return { error: 'GUIDE_SESSION_FULL' };
+
+      const now = new Date();
+      const userRecord = (session.participants || []).find(participant => id(participant.userId) === id(userId));
+      const baseFilter = { joinCode: code, status: { $in: JOINABLE_STATUSES }, guideId: { $ne: userId }, ...capacityFilter };
+      const updated = userRecord
+        ? await GuideSession.findOneAndUpdate(
+          { ...baseFilter, participants: { $elemMatch: { userId, status: 'left' } } },
+          { $set: { 'participants.$.status': 'joined', 'participants.$.joinedAt': now, 'participants.$.lastSeenAt': now } },
+          { returnDocument: 'after', runValidators: true },
+        ).lean()
+        : await GuideSession.findOneAndUpdate(
+          { ...baseFilter, participants: { $not: { $elemMatch: { userId } } } },
+          { $push: { participants: { userId, joinedAt: now, lastSeenAt: now, status: 'joined' } } },
+          { returnDocument: 'after', runValidators: true },
+        ).lean();
+
+      if (updated) return { data: await presentParticipantSession(updated, models, userId) };
+
+      const latest = await GuideSession.findOne({ joinCode: code }).lean();
+      if (!latest) return { error: 'GUIDE_SESSION_NOT_FOUND' };
+      if (!JOINABLE_STATUSES.includes(latest.status)) return { error: 'GUIDE_SESSION_NOT_JOINABLE' };
+      if (alreadyJoined(latest, userId)) return { data: await presentParticipantSession(latest, models, userId) };
+      if (activeParticipants(latest.participants).length >= latest.maxParticipants) return { error: 'GUIDE_SESSION_FULL' };
+      return { error: 'GUIDE_SESSION_JOIN_FAILED' };
+    },
+
     async update(sessionId, guideId, payload = {}) {
       const session = await GuideSession.findOne({ _id: sessionId, guideId });
       if (!session) return { error: 'GUIDE_SESSION_NOT_FOUND' };
@@ -268,13 +446,30 @@ export function createGuideSessionRepository(models, { generateJoinCode = create
         const updated = await GuideSession.findOneAndUpdate(
           { _id: sessionId, guideId, status: 'scheduled' },
           { $set: { status: 'live', startedAt: new Date(), currentStopIndex: 0 } },
-          { new: true, runValidators: true },
+          { returnDocument: 'after', runValidators: true },
         ).lean();
         return updated ? { data: presentGuideSession(updated) } : { error: 'GUIDE_SESSION_CANNOT_START' };
       } catch (err) {
         if (isDuplicateKey(err)) return { error: 'GUIDE_ALREADY_HAS_LIVE_SESSION' };
         throw err;
       }
+    },
+
+    async nextStop(sessionId, guideId) {
+      const session = await GuideSession.findOne({ _id: sessionId, guideId }).lean();
+      if (!session) return { error: 'GUIDE_SESSION_NOT_FOUND' };
+      if (session.status !== 'live') return { error: 'GUIDE_SESSION_CANNOT_ADVANCE' };
+      const finalIndex = (session.routeSnapshot?.stops || []).length - 1;
+      const currentIndex = session.currentStopIndex;
+      if (!Number.isInteger(currentIndex) || currentIndex < 0 || currentIndex > finalIndex) return { error: 'GUIDE_SESSION_CANNOT_ADVANCE' };
+      if (currentIndex >= finalIndex) return { error: 'GUIDE_SESSION_AT_FINAL_STOP' };
+
+      const updated = await GuideSession.findOneAndUpdate(
+        { _id: sessionId, guideId, status: 'live', currentStopIndex: currentIndex },
+        { $inc: { currentStopIndex: 1 } },
+        { returnDocument: 'after', runValidators: true },
+      ).lean();
+      return updated ? { data: presentGuideSession(updated) } : { error: 'GUIDE_SESSION_CANNOT_ADVANCE' };
     },
 
     async end(sessionId, guideId) {
@@ -284,7 +479,7 @@ export function createGuideSessionRepository(models, { generateJoinCode = create
       const updated = await GuideSession.findOneAndUpdate(
         { _id: sessionId, guideId, status: 'live' },
         { $set: { status: 'ended', endedAt: new Date() } },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).lean();
       return updated ? { data: presentGuideSession(updated) } : { error: 'GUIDE_SESSION_CANNOT_END' };
     },
@@ -296,7 +491,7 @@ export function createGuideSessionRepository(models, { generateJoinCode = create
       const updated = await GuideSession.findOneAndUpdate(
         { _id: sessionId, guideId, status: 'scheduled' },
         { $set: { status: 'cancelled', cancelledAt: new Date() } },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).lean();
       return updated ? { data: presentGuideSession(updated) } : { error: 'GUIDE_SESSION_CANNOT_CANCEL' };
     },
