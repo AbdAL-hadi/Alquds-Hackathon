@@ -12,6 +12,8 @@ function logRequest(message, ...args) {
   if (import.meta.env?.DEV) console.debug(`[api] ${message}`, ...args);
 }
 
+const API_BASE_URL = String(import.meta.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
 export async function apiClient(path, { timeoutMs = 12000, signal, ...options } = {}) {
   const controller = new AbortController();
   let timedOut = false;
@@ -19,8 +21,8 @@ export async function apiClient(path, { timeoutMs = 12000, signal, ...options } 
   if (signal?.aborted) controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
-  const requestUrl = `/api${path}`;
-  logRequest(`request ${options.method || 'GET'} ${requestUrl}`);
+  const requestUrl = `${API_BASE_URL}/api${path}`;
+  logRequest(`request ${options.method || 'GET'} ${requestUrl}`, options);
   try {
     const response = await fetch(requestUrl, {
       ...options,

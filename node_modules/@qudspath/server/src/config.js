@@ -23,6 +23,7 @@ export function readConfig(env = process.env) {
     mongoTimeoutMs: positiveInteger(env.MONGODB_TIMEOUT_MS, 2000, 'MONGODB_TIMEOUT_MS', 10000),
     mongoRetryMs: positiveInteger(env.MONGODB_RETRY_MS, 3000, 'MONGODB_RETRY_MS', 60000),
     adminApiToken: env.ADMIN_API_TOKEN || '',
+    clientOrigin: String(env.CORS_ORIGIN || env.CLIENT_ORIGIN || '').replace(/\/+$/, ''),
     secureCookies: env.AUTH_COOKIE_SECURE === 'true' || env.NODE_ENV === 'production',
     mediaProvider: env.MEDIA_PROVIDER || 'cloudinary',
     cloudinaryCloudName: env.CLOUDINARY_CLOUD_NAME || '',
