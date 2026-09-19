@@ -22,6 +22,7 @@ const app = createApp({
   isDatabaseReady: () => database.isReady(),
   authRepository: createAuthRepository(database.models),
   secureCookies: config.secureCookies,
+  clientOrigin: config.clientOrigin,
   placeRepository: createPlaceRepository(database.models),
   journeyRepository: createJourneyRepository(database.models),
   passportRepository: createPassportRepository(database.models),
