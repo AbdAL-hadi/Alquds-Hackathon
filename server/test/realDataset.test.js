@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { realPlaces, realSources, REAL_DATASET_VERSION } from '../src/data/realDataset.js';
 import { homePlaces, homeSources, HOME_DATASET_VERSION } from '../src/data/homeDataset.js';
+import { hospitalityPlaces, hospitalitySources, HOSPITALITY_DATASET_VERSION } from '../src/data/hospitalityDataset.js';
 import { demoPlaces } from '../src/data/demoDataset.js';
 import { planJourney } from '../src/services/journeyPlanner.js';
 
@@ -88,6 +89,37 @@ test('home catalog has independent sourced records for the requested nearby plac
   for (const slug of ['jaffa-gate', 'herods-gate-bab-az-zahra', 'lions-gate-bab-al-asbat', 'western-wall', 'muristan', 'jerusalem-cardo', 'tower-of-david', 'mount-of-olives-viewpoint']) {
     assert(allCurated.some(place => place.slug === slug));
   }
+});
+
+test('hospitality catalog provides sourced restaurants and hotels without invented commercial fields', () => {
+  assert.equal(HOSPITALITY_DATASET_VERSION, 'hospitality-v1');
+  assert.equal(hospitalityPlaces.filter(place => place.placeType === 'restaurant').length, 8);
+  assert.equal(hospitalityPlaces.filter(place => place.placeType === 'hotel').length, 6);
+  assert.equal(new Set(hospitalityPlaces.map(place => place.slug)).size, 14);
+  const sources = new Map(hospitalitySources.map(source => [source.key, source]));
+  for (const place of hospitalityPlaces) {
+    assert(coordinateIsValid(place.location));
+    assert(place.name.ar && place.name.en);
+    assert(place.address.ar && place.address.en);
+    assert.match(place.imageUrl, /^https:\/\//);
+    assert.equal(place.priceRange, null);
+    assert.equal(place.rating, null);
+    assert(place.sourceKeys.length === 1 && sources.has(place.sourceKeys[0]));
+    assert.match(sources.get(place.sourceKeys[0]).url, /openstreetmap\.org\/(node|way)\//);
+  }
+});
+
+test('planner excludes hospitality by default and admits it only when requested', () => {
+  const preferences = {
+    selectedDate: '2026-09-19', startLocation: 'Jerusalem', availableHours: 8, budgetMinor: 5000,
+    preferredLanguage: 'ar', interests: ['food', 'culture'], accessibilityRequirements: [], pace: 'balanced',
+  };
+  const data = { places: hospitalityPlaces.map(place => ({ ...place, id: place.slug })), routeEdges: [] };
+  const defaultPlan = planJourney(preferences, data);
+  const optedInPlan = planJourney({ ...preferences, includeRestaurants: true }, data);
+  assert.equal(defaultPlan.orderedStops.length, 0);
+  assert(optedInPlan.orderedStops.length > 0);
+  assert(optedInPlan.orderedStops.every(stop => stop.placeType === 'restaurant'));
 });
 
 test('planner orders stops along the selected start-to-destination direction', () => {

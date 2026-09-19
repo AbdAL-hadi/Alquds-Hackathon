@@ -4,6 +4,7 @@ const PACE_MULTIPLIER = Object.freeze({ relaxed: 1.25, balanced: 1, intensive: 0
 const DEFAULT_TRAVEL_MINUTES = 10;
 const THEME_INTERESTS = Object.freeze(['islamic', 'christian', 'jewish', 'markets', 'crafts', 'hidden', 'landmark']);
 const WALKING_METERS_PER_MINUTE = 75;
+const MAX_START_DISTANCE_FROM_CATALOG_METERS = 25000;
 
 export class JourneyValidationError extends Error {
   constructor(errors) {
@@ -43,6 +44,8 @@ export function normalizeJourneyPreferences(input = {}) {
   const startLocation = typeof input.startLocation === 'string' ? input.startLocation.trim() : '';
   const startCoordinates = normalizeCoordinateObject(input.startCoordinates);
   const destinationCoordinates = normalizeCoordinateObject(input.destinationCoordinates);
+  const includeRestaurants = input.includeRestaurants === true;
+  const includeHotels = input.includeHotels === true;
   const datasetVersion = typeof input.datasetVersion === 'string' && input.datasetVersion.trim()
     ? input.datasetVersion.trim()
     : null;
@@ -75,6 +78,8 @@ export function normalizeJourneyPreferences(input = {}) {
     interests,
     categories,
     accessibilityRequirements,
+    includeRestaurants,
+    includeHotels,
     pace,
   };
 }
@@ -84,6 +89,8 @@ function id(value) {
 }
 
 function matchesPreferences(place, preferences) {
+  if (place.placeType === 'restaurant' && !preferences.includeRestaurants) return false;
+  if (place.placeType === 'hotel' && !preferences.includeHotels) return false;
   const categoryMatch = preferences.categories.length === 0 || preferences.categories.includes(place.category);
   const selectedThemeInterests = preferences.interests.filter(interest => THEME_INTERESTS.includes(interest));
   const themeMatch = selectedThemeInterests.length === 0 || place.interests?.some(interest => selectedThemeInterests.includes(interest));
@@ -156,6 +163,16 @@ function directWalkMinutes(fromPlace, toPlace) {
 function distanceToPoint(place, point) {
   const meters = haversineMeters(pointPairFromPlace(place), point);
   return Number.isFinite(meters) ? meters : Number.POSITIVE_INFINITY;
+}
+
+function startIsOutsideCatalog(startCoordinates, places) {
+  const startPoint = pointPairFromValue(startCoordinates);
+  if (!startPoint) return false;
+  const nearestPlaceDistance = Math.min(
+    ...places.map(place => distanceToPoint(place, startPoint)).filter(Number.isFinite),
+  );
+  return Number.isFinite(nearestPlaceDistance)
+    && nearestPlaceDistance > MAX_START_DISTANCE_FROM_CATALOG_METERS;
 }
 
 function routePositionMetrics(place, startPoint, destinationPoint) {
@@ -321,8 +338,15 @@ function orderPlaces(places, routeLookup, warnings, preferences, { orderByStartD
 }
 
 export function planJourney(preferencesInput, { places = [], routeEdges = [] } = {}, { candidatePlaceIds = null, prioritizedPlaceIds = [], orderByStartDistance = false } = {}) {
-  const preferences = normalizeJourneyPreferences(preferencesInput);
+  const normalizedPreferences = normalizeJourneyPreferences(preferencesInput);
   const warnings = new Set();
+  const outsideCatalog = startIsOutsideCatalog(normalizedPreferences.startCoordinates, places);
+  const preferences = outsideCatalog
+    ? { ...normalizedPreferences, startCoordinates: null }
+    : normalizedPreferences;
+  if (outsideCatalog) {
+    warnings.add('Current location is outside the Jerusalem route area; the itinerary starts within Jerusalem.');
+  }
   const unmetPreferences = new Set();
   const budgetLimit = preferences.budgetMinor;
   const timeLimit = Math.floor(preferences.availableHours * 60);
@@ -388,6 +412,7 @@ export function planJourney(preferencesInput, { places = [], routeEdges = [] } =
       detailedDescription: place.detailedDescription || null,
       location: place.location || null,
       category: place.category,
+      placeType: place.placeType || 'attraction',
       interests: place.interests || [],
       visitMinutesEstimate: place.visitMinutesEstimate,
       travelFromPreviousMinutesEstimate: travel,

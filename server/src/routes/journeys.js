@@ -60,6 +60,14 @@ function sendAddPlaceResult(res, result) {
   return res.status(200).json(result);
 }
 
+function sendRebuildResult(res, result) {
+  if (result?.error === 'NOT_FOUND') return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
+  if (result?.error === 'ARCHIVED') return error(res, 409, 'JOURNEY_ARCHIVED', 'Archived journey cannot be modified');
+  if (result?.error === 'COMPLETED') return error(res, 409, 'JOURNEY_COMPLETED', 'Completed journey cannot be modified');
+  if (result?.error === 'NOT_EMPTY') return error(res, 409, 'JOURNEY_NOT_EMPTY', 'Only an empty journey can be rebuilt');
+  return res.status(200).json(result);
+}
+
 function pointToPair(point) {
   return Array.isArray(point?.coordinates) ? point.coordinates : null;
 }
@@ -228,6 +236,24 @@ export function createJourneysRouter({ isDatabaseReady, journeyRepository, route
     const result = await journeyRepository.updateStatus(req.params.id, status, identity);
     if (!result) return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
     res.status(200).json(result);
+  });
+
+  router.post('/:id/rebuild', async (req, res) => {
+    if (!await requireDatabase(isDatabaseReady, res)) return;
+    if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_JOURNEY_ID', 'Invalid journey id');
+    const identity = requestIdentity(req, authEnabled, { includeBody: true });
+    if (authEnabled && !identity) return identityError(res);
+    const existing = await journeyRepository.findById(req.params.id, identity);
+    if (!existing) return error(res, 404, 'JOURNEY_NOT_FOUND', 'Journey not found');
+    if (existing.data.status === 'archived') return error(res, 409, 'JOURNEY_ARCHIVED', 'Archived journey cannot be modified');
+    if (existing.data.status === 'completed') return error(res, 409, 'JOURNEY_COMPLETED', 'Completed journey cannot be modified');
+    if (existing.data.orderedStops?.length) return error(res, 409, 'JOURNEY_NOT_EMPTY', 'Only an empty journey can be rebuilt');
+
+    const rebuildRequest = Object.create(req);
+    rebuildRequest.body = { ...existing.data, sessionId: existing.data.sessionId || req.body?.sessionId };
+    const plan = await buildPlan(rebuildRequest, res, journeyRepository, routeService, authEnabled, aiRecommendationService);
+    if (!plan) return;
+    return sendRebuildResult(res, await journeyRepository.replaceEmptyJourneyPlan(req.params.id, plan, identity));
   });
 
   router.post('/:id/start', async (req, res) => {

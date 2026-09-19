@@ -22,6 +22,13 @@ const FeedIcon = () => (
   </svg>
 );
 
+const MapIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" />
+    <path d="M9 3v15M15 6v15" />
+  </svg>
+);
+
 const ProfileIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="4" y="2.5" width="16" height="19" rx="2.5" />
@@ -34,6 +41,7 @@ const tabs = [
   ['home', 'Home', HomeIcon],
   ['journey', 'Journey', JourneyIcon],
   ['feed', 'Feed', FeedIcon],
+  ['map', 'Map', MapIcon],
   ['profile', 'Profile', ProfileIcon],
 ];
 

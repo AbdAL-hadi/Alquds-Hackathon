@@ -6,6 +6,7 @@ const home = await readFile(new URL('../src/HomeScreen.jsx', import.meta.url), '
 const explore = await readFile(new URL('../src/ExploreScreen.jsx', import.meta.url), 'utf8');
 const main = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
 const detail = await readFile(new URL('../src/PlaceDetail.jsx', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 test('Home cards carry stable journey and place identifiers', () => {
   assert.match(home, /slug: 'old-city-circuit'/);
@@ -37,9 +38,10 @@ test('Explore place actions pass the exact stable place record', () => {
   assert.match(explore, /listPlaces/);
   assert.match(explore, /placeId: String\(place\.id\)/);
   assert.match(explore, /onViewPlace\?\.\(place\)/);
-  assert.match(explore, /via-dolorosa-jerusalem/);
-  assert.match(explore, /mahane-yehuda-market/);
-  assert.match(explore, /dome-of-the-rock/);
+  assert.match(explore, /type: 'restaurant'/);
+  assert.match(explore, /type: 'hotel'/);
+  assert.match(explore, /<RouteMap stops=\{mapStops\}/);
+  assert.doesNotMatch(explore, /PLACE_PRESENTATIONS|<svg width="100%" height="268"/);
   assert.match(explore, /onClick=\{onViewPlace\}/);
 });
 
@@ -49,10 +51,20 @@ test('PlaceDetail fetches and renders only the selected place data', () => {
   assert.match(detail, /place\.imageUrl/);
   assert.match(detail, /sources\.length \? sources\.map/);
   assert.match(detail, /RouteMap stops=\{mapStop\}/);
+  assert.match(detail, /showMarkerDetails=\{false\}/);
+  assert.match(detail, /Restaurant details/);
+  assert.match(detail, /Hotel details/);
+  assert.match(detail, /onAddToJourney\?\.\(place\)/);
   assert.match(detail, /status === 'empty'/);
   assert.match(detail, /Details not available yet/);
   assert.match(detail, /status === 'error'/);
   assert.match(detail, /setRetryToken/);
   assert.match(detail, /disposed = true/);
   assert.doesNotMatch(detail, /Souq Al-Qattanin/);
+});
+
+test('PlaceDetail keeps the location map sheet inside the mobile app frame', () => {
+  assert.match(detail, /className="sheet-layer place-map-overlay"/);
+  assert.match(styles, /\.place-map-overlay\s*\{[\s\S]*width: min\(100%, 390px\);[\s\S]*height: 100dvh;[\s\S]*transform: translateX\(-50%\);/);
+  assert.match(styles, /\.place-map-sheet\s*\{[\s\S]*max-height: 85dvh;[\s\S]*overflow-y: auto;/);
 });

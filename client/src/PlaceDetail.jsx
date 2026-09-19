@@ -15,6 +15,7 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
   const [expanded, setExpanded] = useState(false);
   const [listening, setListening] = useState(false);
   const [addState, setAddState] = useState('idle');
+  const [addMessage, setAddMessage] = useState('');
   const [accessOpen, setAccessOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
 
@@ -46,6 +47,8 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
   const nearbyTime = initialPlace?.distance || initialPlace?.duration || '';
   const sources = Array.isArray(place?.sources) ? place.sources : [];
   const audio = place?.audioGuide && typeof place.audioGuide === 'object' ? place.audioGuide : null;
+  const isRestaurant = place?.placeType === 'restaurant';
+  const isHotel = place?.placeType === 'hotel';
   const mapStop = useMemo(() => place ? [{
     placeId: place.id,
     slug: place.slug,
@@ -53,7 +56,30 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
     description: place.description,
     location: place.location,
     category: place.category,
+    placeType: place.placeType,
   }] : [], [place]);
+  const addToJourney = async () => {
+    if (addState === 'saving' || addState === 'added' || addState === 'duplicate') return;
+    if (addState === 'idle') {
+      setAddState('confirm');
+      setAddMessage('');
+      return;
+    }
+    setAddState('saving');
+    setAddMessage('');
+    try {
+      const result = await onAddToJourney?.(place);
+      if (result?.requiresSelection) throw new Error('Choose a journey from Explore before adding this place.');
+      if (result?.requiresCreate) throw new Error('Create a journey before adding this place.');
+      if (!result?.journey) throw new Error('Could not add this place to your journey.');
+      const duplicate = Boolean(result.alreadyAdded);
+      setAddState(duplicate ? 'duplicate' : 'added');
+      setAddMessage(duplicate ? 'This place is already in your journey.' : 'Added to your journey.');
+    } catch (error) {
+      setAddState('error');
+      setAddMessage(error?.message || 'Could not add this place to your journey.');
+    }
+  };
 
   return (
     <section className="place-detail" aria-labelledby="place-title">
@@ -71,7 +97,7 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
             <button type="button" className="place-back pressable" onClick={onBack} aria-label="Back to places">
               <BackIcon />
             </button>
-            <span>{place.category || 'place'}</span>
+            <span>{place.placeType || place.category || 'place'}</span>
             <div>
               <h1 id="place-title">{localizedValue(place.name, 'en') || place.slug}</h1>
               <p lang="ar">{localizedValue(place.name, 'ar') || localizedValue(place.name, 'en')}</p>
@@ -94,6 +120,22 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
                 </button>
               )}
             </Section>
+
+            {(isRestaurant || isHotel) && (
+              <Section label={isRestaurant ? 'Restaurant details' : 'Hotel details'}>
+                <div className="place-details-box place-service-details">
+                  <DetailRow label="Address" value={localizedValue(place.address, 'en')} />
+                  {isRestaurant && <DetailRow label="Cuisine" value={localizedValue(place.cuisineType, 'en')} />}
+                  <DetailRow label="Opening hours" value={formatOpeningHours(place.openingHours)} />
+                  <DetailRow label="Price range" value={place.priceRange} />
+                  <DetailRow label="Rating" value={Number.isFinite(place.rating) ? `${place.rating}/5` : ''} />
+                  <DetailRow label="Amenities" value={Array.isArray(place.amenities) ? place.amenities.join(', ') : ''} />
+                  {place.phone && <DetailRow label="Phone" value={<a href={`tel:${place.phone}`}>{place.phone}</a>} />}
+                  {place.websiteUrl && <DetailRow label="Website" value={<a href={place.websiteUrl} target="_blank" rel="noreferrer">Open website</a>} />}
+                  {place.bookingUrl && <DetailRow label="Booking" value={<a href={place.bookingUrl} target="_blank" rel="noreferrer">Open booking</a>} />}
+                </div>
+              </Section>
+            )}
 
             {audio && (
               <button type="button" className="place-audio pressable" onClick={() => setListening(value => !value)}>
@@ -127,21 +169,20 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
 
           <footer className="place-footer">
             {addState === 'confirm' && <p>Adds approximately {place.visitMinutes || 15} minutes to your current journey.</p>}
+            {addMessage && <p className={addState === 'error' ? 'place-add-message place-add-message--error' : 'place-add-message'} role={addState === 'error' ? 'alert' : 'status'}>{addMessage}</p>}
             <div>
               <button
                 type="button"
                 className={addState === 'added' ? 'builder-continue builder-continue--success pressable' : 'builder-continue builder-continue--final pressable'}
-                onClick={() => {
-                  if (addState === 'idle') setAddState('confirm');
-                  else if (addState === 'confirm') {
-                    setAddState('added');
-                    onAddToJourney?.(place);
-                  }
-                }}
+                disabled={addState === 'saving' || addState === 'added' || addState === 'duplicate'}
+                onClick={() => void addToJourney()}
               >
                 {addState === 'idle' && 'Add to current journey'}
+                {addState === 'saving' && 'Adding...'}
                 {addState === 'confirm' && 'Confirm · add stop'}
                 {addState === 'added' && 'Added to journey'}
+                {addState === 'duplicate' && 'Already added'}
+                {addState === 'error' && 'Retry add'}
               </button>
               <button type="button" className="place-map-button pressable" onClick={() => setMapOpen(true)} aria-label="View on map">
                 <MapPinIcon />
@@ -150,13 +191,13 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
           </footer>
 
           {mapOpen && (
-            <div className="sheet-layer">
+            <div className="sheet-layer place-map-overlay">
               <button className="sheet-backdrop" type="button" aria-label="Close map" onClick={() => setMapOpen(false)} />
               <section className="place-map-sheet" role="dialog" aria-modal="true" aria-label="View on map">
                 <span className="sheet-handle" />
                 <h2>{localizedValue(place.name, 'en') || place.slug}</h2>
                 <p>{localizedValue(place.name, 'ar') || place.category}</p>
-                <RouteMap stops={mapStop} className="place-detail-map" onExplorePlace={() => {}} />
+                <RouteMap stops={mapStop} className="place-detail-map" showMarkerDetails={false} />
                 <button type="button" className="sheet-cancel pressable" onClick={() => setMapOpen(false)}>Close</button>
                 {onNavigate && <button type="button" className="builder-continue builder-continue--final pressable" onClick={() => onNavigate(place)}>Navigate to this place</button>}
               </section>
@@ -180,6 +221,17 @@ function StatePanel({ message, onBack, error, children }) {
 
 function Section({ label, children }) {
   return <section className="place-section"><p className="stop-label">{label}</p>{children}</section>;
+}
+
+function DetailRow({ label, value }) {
+  if (!value) return null;
+  return <p><b>{label}</b><span>{value}</span></p>;
+}
+
+function formatOpeningHours(value) {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') return Object.entries(value).map(([day, hours]) => `${day}: ${hours}`).join(', ');
+  return '';
 }
 
 function formatAudioDuration(seconds) {

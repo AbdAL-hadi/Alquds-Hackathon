@@ -1,6 +1,7 @@
 import { DEMO_DATASET_VERSION } from '../models/constants.js';
+import { PLACE_TYPES } from '../models/constants.js';
 
-const placeFields = '_id slug name description detailedDescription imageUrl audioGuide location category interests visitMinutes costMinor currency openingHours timezone isLocal wheelchairFriendly stepFree accessibilityStatus accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
+const placeFields = '_id slug name description detailedDescription imageUrl audioGuide location placeType category categories features suitableFor bestTime mapVisibility interests visitMinutes costMinor currency openingHours priceRange rating address phone websiteUrl bookingUrl cuisineType amenities timezone isLocal wheelchairFriendly stepFree accessibilityStatus accessibilityNotes localImpact localImpactCategory localTip dataMode datasetVersion';
 const contentFields = '_id placeId language shortText detailedText facts contentType revision reviewedAt dataMode';
 const sourceFields = '_id key title publisher url reference accessedAt license permission dataMode';
 
@@ -18,12 +19,26 @@ export function presentPlace(place) {
     imageUrl: place.imageUrl || null,
     audioGuide: place.audioGuide || null,
     location: place.location,
+    placeType: place.placeType || 'attraction',
     category: place.category,
+    categories: place.categories || [place.category].filter(Boolean),
+    features: place.features || [],
+    suitableFor: place.suitableFor || [],
+    bestTime: place.bestTime || [],
+    mapVisibility: place.mapVisibility !== false,
     interests: place.interests,
     visitMinutes: place.visitMinutes,
     costMinor: place.costMinor,
     currency: place.currency,
     openingHours: place.openingHours,
+    priceRange: place.priceRange || null,
+    rating: Number.isFinite(place.rating) ? place.rating : null,
+    address: place.address || null,
+    phone: place.phone || null,
+    websiteUrl: place.websiteUrl || null,
+    bookingUrl: place.bookingUrl || null,
+    cuisineType: place.cuisineType || null,
+    amenities: place.amenities || [],
     timezone: place.timezone,
     isLocal: place.isLocal,
     wheelchairFriendly: place.wheelchairFriendly,
@@ -38,13 +53,50 @@ export function presentPlace(place) {
   };
 }
 
+function escapedExpression(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function createPlaceRepository(models) {
   const { Place, Content, Source } = models;
   return Object.freeze({
     async listPublished(filters = {}) {
       const query = { published: true, archived: { $ne: true } };
-      if (filters.category) query.category = filters.category;
+      const conditions = [];
+      if (filters.map) {
+        query.mapVisibility = true;
+        query['location.type'] = 'Point';
+      }
+      if (filters.category) conditions.push({ $or: [{ category: filters.category }, { categories: filters.category }] });
       if (filters.interest) query.interests = filters.interest;
+      if (filters.type) {
+        conditions.push(PLACE_TYPES.includes(filters.type)
+          ? { placeType: filters.type }
+          : { $or: [{ category: filters.type }, { categories: filters.type }] });
+      }
+      if (filters.feature) query.features = filters.feature;
+      if (filters.search) {
+        const expression = new RegExp(escapedExpression(filters.search), 'i');
+        conditions.push({ $or: [
+          { slug: expression },
+          { 'name.ar': expression },
+          { 'name.en': expression },
+          { 'description.ar': expression },
+          { 'description.en': expression },
+          { 'address.ar': expression },
+          { 'address.en': expression },
+          { 'cuisineType.ar': expression },
+          { 'cuisineType.en': expression },
+        ] });
+      }
+      if (conditions.length) query.$and = conditions;
+      if (Number.isFinite(filters.latitude) && Number.isFinite(filters.longitude)) {
+        query.location = {
+          $geoWithin: {
+            $centerSphere: [[filters.longitude, filters.latitude], (filters.radius || 2000) / 6371000],
+          },
+        };
+      }
       const places = await Place.find(query).select(placeFields).sort({ slug: 1, _id: 1 }).lean();
       const versions = [...new Set(places.map(place => place.datasetVersion).filter(Boolean))];
       return {

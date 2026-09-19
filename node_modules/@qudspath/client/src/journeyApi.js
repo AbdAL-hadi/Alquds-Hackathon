@@ -78,6 +78,10 @@ export function addJourneyStop(journeyId, placeId, options) {
   return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(journeyId)}/stops`, options), requestOptions);
 }
 
+export function rebuildJourney(journeyId, options) {
+  return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(journeyId)}/rebuild`, options), { ...fetchOptions(options), method: 'POST' });
+}
+
 export function completeJourney(id, options) {
   return apiClient(withGuestIdentity(`/journeys/${encodeURIComponent(id)}/complete`, options), { ...fetchOptions(options), method: 'POST' });
 }

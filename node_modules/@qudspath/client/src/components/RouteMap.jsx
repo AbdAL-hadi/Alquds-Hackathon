@@ -26,9 +26,9 @@ function geometryToPositions(geometry) {
   return Array.isArray(coordinates) ? coordinates.map(toLatLng).filter(Boolean) : [];
 }
 
-function markerIcon(state, index) {
+function markerIcon(state, index, placeType = 'attraction') {
   return divIcon({
-    className: `journey-marker journey-marker--${state}`,
+    className: `journey-marker journey-marker--${state} journey-marker--${placeType}`,
     html: `<span>${String(index + 1).padStart(2, '0')}</span>`,
     iconSize: state === 'current' ? [38, 38] : [32, 32],
     iconAnchor: state === 'current' ? [19, 19] : [16, 16],
@@ -54,7 +54,7 @@ function FitBounds({ positions }) {
   return null;
 }
 
-export default function RouteMap({ geometry, fallbackGeometry, routeSource, stops = [], progress, currentPosition, nextRoute, showLegend = false, className = '', onExplorePlace }) {
+export default function RouteMap({ geometry, fallbackGeometry, routeSource, stops = [], progress, currentPosition, nextRoute, showLegend = false, showMarkerDetails = true, className = '', onExplorePlace }) {
   const routePositions = useMemo(() => geometryToPositions(geometry), [geometry]);
   const fallbackGeometryPositions = useMemo(() => geometryToPositions(fallbackGeometry), [fallbackGeometry]);
   const nextRoutePositions = useMemo(() => geometryToPositions(nextRoute?.geometry), [nextRoute]);
@@ -89,19 +89,24 @@ export default function RouteMap({ geometry, fallbackGeometry, routeSource, stop
           <Marker
             key={stop.placeId == null ? stop.slug || index : String(stop.placeId)}
             position={stop.position}
-            icon={markerIcon(stop.state, (stop.stopNumber || index + 1) - 1)}
+            icon={markerIcon(stop.state, (stop.stopNumber || index + 1) - 1, stop.placeType)}
+            interactive={showMarkerDetails}
           >
-            <Popup>
-              <div className="marker-popup" dir="rtl">
-                <strong>{localizedValue(stop.name, 'ar') || stop.slug || AR_MARKER + ' ' + (index + 1)}</strong>
-                <span>{stop.category || 'place'}</span>
-                <p>{localizedValue(stop.description, 'ar') || AR_MARKER_DETAIL}</p>
-                <button type="button" onClick={() => onExplorePlace?.({ ...stop, placeId: stop.placeId == null ? '' : String(stop.placeId) })}>
-                  Explore this place
-                </button>
-              </div>
-            </Popup>
-            <Tooltip>{localizedValue(stop.name, 'en') || stop.slug || 'Stop ' + (index + 1)}</Tooltip>
+            {showMarkerDetails && (
+              <>
+                <Popup>
+                  <div className="marker-popup" dir="rtl">
+                    <strong>{localizedValue(stop.name, 'ar') || stop.slug || AR_MARKER + ' ' + (index + 1)}</strong>
+                    <span>{stop.placeType || stop.category || 'place'}</span>
+                    <p>{localizedValue(stop.description, 'ar') || AR_MARKER_DETAIL}</p>
+                    <button type="button" onClick={() => onExplorePlace?.({ ...stop, placeId: stop.placeId == null ? '' : String(stop.placeId) })}>
+                      Explore this place
+                    </button>
+                  </div>
+                </Popup>
+                <Tooltip>{localizedValue(stop.name, 'en') || stop.slug || 'Stop ' + (index + 1)}</Tooltip>
+              </>
+            )}
           </Marker>
         ))}
         {userPosition && (

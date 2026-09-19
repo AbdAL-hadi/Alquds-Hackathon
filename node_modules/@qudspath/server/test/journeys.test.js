@@ -73,6 +73,35 @@ function repository() {
       return { data };
     },
     async findById(id) { return saved.has(id) ? { data: saved.get(id) } : null; },
+    async replaceEmptyJourneyPlan(id, plan) {
+      if (!saved.has(id)) return { error: 'NOT_FOUND' };
+      const current = saved.get(id);
+      if (current.status === 'archived') return { error: 'ARCHIVED' };
+      if (current.status === 'completed') return { error: 'COMPLETED' };
+      if (current.orderedStops.length) return { error: 'NOT_EMPTY' };
+      const data = {
+        ...current,
+        ...plan.preferences,
+        selectedPlaces: plan.selectedPlaces,
+        orderedStops: plan.orderedStops,
+        estimatedTotalDurationMinutes: plan.estimatedTotalDurationMinutes,
+        estimatedWalkingTravelMinutes: plan.estimatedWalkingTravelMinutes,
+        estimatedCostMinor: plan.estimatedCostMinor,
+        geometry: plan.geometry,
+        routeSource: plan.routeSource,
+        warnings: plan.warnings,
+        unmetPreferences: plan.unmetPreferences,
+        estimatesAreApproximate: plan.estimatesAreApproximate,
+        revision: (current.revision || 1) + 1,
+        progress: { currentStopIndex: 0, visitedStops: [], skippedStops: [], startedAt: null, completedAt: null, lastActionAt: null },
+      };
+      saved.set(id, data);
+      return { data };
+    },
+    clearStops(id) {
+      const current = saved.get(id);
+      saved.set(id, { ...current, selectedPlaces: [], orderedStops: [], estimatedTotalDurationMinutes: 0, estimatedWalkingTravelMinutes: 0 });
+    },
     async listForIdentity({ userId, sessionId }) {
       const rows = [...saved.values()].filter(item => (userId ? item.userId === userId : item.sessionId === sessionId));
       const data = rows.map(item => ({
@@ -240,6 +269,19 @@ test('POST /api/journeys saves and GET /api/journeys/:id reads a saved journey',
   assert.equal(listed.body.meta.count, 1);
   assert.equal(listed.body.data[0].stopsCount, 2);
   assert.equal('orderedStops' in listed.body.data[0], false);
+});
+
+test('POST /api/journeys/:id/rebuild persists a new plan for an owned empty journey', async () => {
+  const repo = repository();
+  const app = createApp({ isDatabaseReady: async () => true, journeyRepository: repo });
+  const created = await request(app).post('/api/journeys').send(preferences).expect(201);
+  repo.clearStops(created.body.data.id);
+  const rebuilt = await request(app).post(`/api/journeys/${created.body.data.id}/rebuild`).expect(200);
+  assert.equal(rebuilt.body.data.orderedStops.length, 2);
+  assert.equal(rebuilt.body.data.revision, 2);
+  await request(app).post(`/api/journeys/${created.body.data.id}/rebuild`).expect(409, {
+    error: { code: 'JOURNEY_NOT_EMPTY', message: 'Only an empty journey can be rebuilt' },
+  });
 });
 
 test('POST /api/journeys/:id/stops validates a real place id and returns the canonical add result', async () => {

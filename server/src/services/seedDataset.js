@@ -2,6 +2,43 @@ function upsert(filter, document) {
   return { updateOne: { filter, update: { $set: document }, upsert: true } };
 }
 
+const categoryFromInterest = Object.freeze({
+  culture: 'culture',
+  food: 'food',
+  history: 'history',
+  landmark: 'landmark',
+  markets: 'market',
+  spirituality: 'religious',
+});
+
+function unique(values) {
+  return [...new Set(values.filter(Boolean))];
+}
+
+function normalizeMapMetadata(place) {
+  const categories = unique([
+    place.category,
+    ...(place.categories || []),
+    ...(place.interests || []).map(interest => categoryFromInterest[interest]),
+  ]);
+  const suitableFor = unique(place.suitableFor || []);
+  const bestTime = unique(place.bestTime || []);
+  const features = unique([
+    ...(place.features || []),
+    ...suitableFor,
+    ...bestTime,
+    ...(place.wheelchairFriendly === true || place.stepFree === true ? ['wheelchair'] : []),
+  ]);
+  return {
+    ...place,
+    categories,
+    features,
+    suitableFor,
+    bestTime,
+    mapVisibility: place.mapVisibility !== false,
+  };
+}
+
 export async function seedDataset(models, {
   source,
   sources = source ? [source] : [],
@@ -22,14 +59,15 @@ export async function seedDataset(models, {
   const sourceByKey = new Map(sourceRows.map(item => [item.key, item]));
   const defaultSource = sourceRows.find(item => item.key === source?.key) || sourceRows[0];
 
-  const placeResult = await Place.bulkWrite(places.map(place => upsert(
+  const normalizedPlaces = places.map(normalizeMapMetadata);
+  const placeResult = await Place.bulkWrite(normalizedPlaces.map(place => upsert(
     { slug: place.slug },
     {
       ...place,
       operationalSourceId: sourceByKey.get(place.sourceKeys?.[0] || source?.key)?._id || defaultSource?._id || null,
     },
   )), bulkOptions);
-  const seededPlaces = await Place.find({ slug: { $in: places.map(place => place.slug) } }).select('_id slug').lean();
+  const seededPlaces = await Place.find({ slug: { $in: normalizedPlaces.map(place => place.slug) } }).select('_id slug').lean();
   const placeBySlug = new Map(seededPlaces.map(item => [item.slug, item]));
   const nodeKeys = places.map((_place, index) => `${keyPrefix}-node-${String(index + 1).padStart(2, '0')}`);
 
@@ -95,7 +133,7 @@ export async function seedDataset(models, {
 
   const [sourceCount, placeCount, routeNodeCount, routeEdgeCount, contentCount] = await Promise.all([
     Source.countDocuments({ key: { $in: sources.map(item => item.key) } }),
-    Place.countDocuments({ slug: { $in: places.map(place => place.slug) } }),
+    Place.countDocuments({ slug: { $in: normalizedPlaces.map(place => place.slug) } }),
     RouteNode.countDocuments({ key: { $in: nodeKeys } }),
     RouteEdge.countDocuments({ key: { $in: edges.map(edge => edge.key) } }),
     Content.countDocuments({ placeId: { $in: seededPlaces.map(item => item._id) }, revision: 1 }),

@@ -1,6 +1,10 @@
 export const DATA_MODES = ['demo', 'verified'];
-export const PLACE_CATEGORIES = ['landmark', 'market', 'religious', 'museum', 'viewpoint'];
+export const PLACE_TYPES = ['attraction', 'restaurant', 'hotel'];
+export const PLACE_CATEGORIES = ['landmark', 'market', 'religious', 'museum', 'viewpoint', 'history', 'culture', 'food', 'restaurant', 'hotel'];
 export const PLACE_INTERESTS = ['history', 'architecture', 'culture', 'food', 'spirituality', 'photography', 'walking', 'islamic', 'christian', 'jewish', 'markets', 'crafts', 'hidden', 'landmark'];
+export const MAP_SUITABLE_FOR = ['families', 'children', 'groups'];
+export const MAP_BEST_TIMES = ['morning', 'evening'];
+export const MAP_FEATURES = [...MAP_SUITABLE_FOR, ...MAP_BEST_TIMES, 'wheelchair'];
 export const ACCESSIBILITY_STATUSES = ['verified_accessible', 'verified_not_accessible', 'unknown'];
 export const AVAILABILITY_STATUSES = ['open', 'closed', 'unknown'];
 export const CONTENT_TYPES = ['factual', 'oral_history', 'generated_reconstruction'];

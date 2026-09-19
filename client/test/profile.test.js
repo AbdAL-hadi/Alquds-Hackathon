@@ -7,6 +7,7 @@ const profile = await readFile(new URL('../src/ProfileScreen.jsx', import.meta.u
 const passport = await readFile(new URL('../src/PassportScreen.jsx', import.meta.url), 'utf8');
 const main = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
 const nav = await readFile(new URL('../src/BottomNav.jsx', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 test('Profile API uses the authenticated cookie endpoint without a userId query', async t => {
   const calls = [];
@@ -49,4 +50,9 @@ test('Profile navigation and rendering cover guest access, real Passport data, j
   assert.match(passport, /const AR_PASSPORT =/);
   assert.doesNotMatch(profile, />\s*\\u[0-9a-fA-F]{4}/);
   assert.doesNotMatch(passport, />\s*\\u[0-9a-fA-F]{4}/);
+});
+
+test('Profile edit sheet stays above the bottom navigation and can scroll', () => {
+  assert.match(styles, /\.profile-edit-overlay\s*\{[\s\S]*z-index: 2600;/);
+  assert.match(styles, /\.profile-edit-sheet\s*\{[\s\S]*max-height: 85dvh;[\s\S]*overflow-y: auto;[\s\S]*overscroll-behavior: contain;/);
 });

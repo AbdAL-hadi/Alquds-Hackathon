@@ -60,6 +60,7 @@ function stopFromPlace(place, pace) {
     detailedDescription: place.detailedDescription || null,
     location: place.location || null,
     category: place.category,
+    placeType: place.placeType || 'attraction',
     interests: place.interests || [],
     visitMinutesEstimate: visitMinutes,
     travelFromPreviousMinutesEstimate: DEFAULT_TRAVEL_MINUTES,
@@ -108,6 +109,8 @@ function presentJourney(journey) {
     interests: journey.interests,
     categories: journey.categories,
     accessibilityRequirements: journey.accessibilityRequirements,
+    includeRestaurants: Boolean(journey.includeRestaurants),
+    includeHotels: Boolean(journey.includeHotels),
     pace: journey.pace,
     datasetVersion: journey.datasetVersion || null,
     selectedPlaces: journey.selectedPlaces?.map(id) || [],
@@ -120,6 +123,7 @@ function presentJourney(journey) {
       detailedDescription: stop.detailedDescription || null,
       location: stop.location || null,
       category: stop.category,
+      placeType: stop.placeType || 'attraction',
       interests: stop.interests,
       visitMinutesEstimate: stop.visitMinutesEstimate,
       travelFromPreviousMinutesEstimate: stop.travelFromPreviousMinutesEstimate,
@@ -275,6 +279,8 @@ export function presentJourneyPreview(plan) {
     interests: plan.preferences.interests,
     categories: plan.preferences.categories,
     accessibilityRequirements: plan.preferences.accessibilityRequirements,
+    includeRestaurants: Boolean(plan.preferences.includeRestaurants),
+    includeHotels: Boolean(plan.preferences.includeHotels),
     pace: plan.preferences.pace,
     selectedPlaces: plan.selectedPlaces,
     orderedStops: plan.orderedStops,
@@ -434,7 +440,7 @@ export function createJourneyRepository(models) {
       // home-v1 is the companion curated catalogue for the real Jerusalem route set.
       if (datasetVersion) query.datasetVersion = datasetVersion === 'real-v1' ? { $in: ['real-v1', 'home-v1'] } : datasetVersion;
       const places = await Place.find(query)
-        .select('_id slug name location category interests visitMinutes costMinor currency openingHours timezone routeOrder datasetVersion accessibilityStatus')
+        .select('_id slug name location placeType category interests visitMinutes costMinor currency openingHours timezone routeOrder datasetVersion accessibilityStatus')
         .sort({ slug: 1, _id: 1 })
         .lean();
       const placeIds = places.map(place => place._id);
@@ -451,6 +457,7 @@ export function createJourneyRepository(models) {
           slug: place.slug,
           name: place.name,
           location: place.location,
+          placeType: place.placeType || 'attraction',
           category: place.category,
           interests: place.interests,
           visitMinutes: place.visitMinutes,
@@ -487,6 +494,8 @@ export function createJourneyRepository(models) {
         interests: plan.preferences.interests,
         categories: plan.preferences.categories,
         accessibilityRequirements: plan.preferences.accessibilityRequirements,
+        includeRestaurants: Boolean(plan.preferences.includeRestaurants),
+        includeHotels: Boolean(plan.preferences.includeHotels),
         pace: plan.preferences.pace,
         selectedPlaces: plan.selectedPlaces,
         orderedStops: plan.orderedStops,
@@ -511,6 +520,56 @@ export function createJourneyRepository(models) {
     async findById(journeyId, identity) {
       const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity)).lean();
       return journey ? { data: presentJourney(journey) } : null;
+    },
+    async replaceEmptyJourneyPlan(journeyId, plan, identity) {
+      const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));
+      if (!journey) return { error: 'NOT_FOUND' };
+      if (journey.status === 'archived') return { error: 'ARCHIVED' };
+      if (journey.status === 'completed') return { error: 'COMPLETED' };
+      if (journey.orderedStops?.length) return { error: 'NOT_EMPTY' };
+
+      journey.selectedDate = plan.preferences.selectedDate;
+      journey.startLocation = plan.preferences.startLocation;
+      journey.startCoordinates = plan.preferences.startCoordinates;
+      journey.destinationCoordinates = plan.preferences.destinationCoordinates;
+      journey.datasetVersion = plan.preferences.datasetVersion;
+      journey.availableHours = plan.preferences.availableHours;
+      journey.budgetMinor = plan.preferences.budgetMinor;
+      journey.currency = plan.preferences.currency;
+      journey.preferredLanguage = plan.preferences.preferredLanguage;
+      journey.interests = plan.preferences.interests;
+      journey.categories = plan.preferences.categories;
+      journey.accessibilityRequirements = plan.preferences.accessibilityRequirements;
+      journey.includeRestaurants = Boolean(plan.preferences.includeRestaurants);
+      journey.includeHotels = Boolean(plan.preferences.includeHotels);
+      journey.pace = plan.preferences.pace;
+      journey.selectedPlaces = plan.selectedPlaces;
+      journey.orderedStops = plan.orderedStops;
+      journey.estimatedTotalDurationMinutes = plan.estimatedTotalDurationMinutes;
+      journey.estimatedWalkingTravelMinutes = plan.estimatedWalkingTravelMinutes;
+      journey.distanceMeters = plan.distanceMeters;
+      journey.durationSeconds = plan.durationSeconds;
+      journey.geometry = plan.geometry;
+      journey.routeSource = plan.routeSource;
+      journey.routeUpdatedAt = plan.routeUpdatedAt;
+      journey.recommendationSource = plan.recommendationSource || 'rules';
+      journey.recommendationReason = plan.recommendationReason || null;
+      journey.recommendationWarnings = plan.recommendationWarnings || [];
+      journey.estimatedCostMinor = plan.estimatedCostMinor;
+      journey.warnings = plan.warnings;
+      journey.unmetPreferences = plan.unmetPreferences;
+      journey.estimatesAreApproximate = plan.estimatesAreApproximate;
+      journey.progress = {
+        currentStopIndex: 0,
+        visitedStops: [],
+        skippedStops: [],
+        startedAt: null,
+        completedAt: null,
+        lastActionAt: null,
+      };
+      journey.revision = (journey.revision || 1) + 1;
+      await journey.save();
+      return { data: presentJourney(journey.toObject()) };
     },
     async addPlaceToJourney(journeyId, placeId, identity, routeService) {
       const journey = await Journey.findOne(ownedJourneyFilter(journeyId, identity));

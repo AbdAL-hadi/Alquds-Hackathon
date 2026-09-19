@@ -17,9 +17,28 @@ test('places endpoints return 503 before touching repository when database is un
 
 test('places list rejects unknown and repeated filters', async () => {
   const app = createApp({ isDatabaseReady: async () => true, placeRepository: unusedRepository });
-  const expected = { error: { code: 'INVALID_FILTER', message: 'Invalid category or interest filter' } };
+  const expected = { error: { code: 'INVALID_FILTER', message: 'Invalid place filter' } };
   await request(app).get('/api/places?category=unknown').expect(400, expected);
   await request(app).get('/api/places?interest=walking&interest=history').expect(400, expected);
+  await request(app).get('/api/places?type=unknown').expect(400, expected);
+  await request(app).get('/api/places?feature=unknown').expect(400, expected);
+  await request(app).get('/api/places?map=false').expect(400, expected);
+  await request(app).get('/api/places?latitude=31.78&radius=2000').expect(400, expected);
+});
+
+test('places list accepts map, category-type, feature, search, and nearby filters', async () => {
+  let received = null;
+  const repository = {
+    async listPublished(filters) {
+      received = filters;
+      return { data: [], meta: { count: 0 } };
+    },
+  };
+  const app = createApp({ isDatabaseReady: async () => true, placeRepository: repository });
+  await request(app).get('/api/places?type=religious&feature=morning&map=true&search=hummus&latitude=31.78&longitude=35.23&radius=1200&published=true').expect(200);
+  assert.deepEqual(received, {
+    type: 'religious', category: undefined, interest: undefined, feature: 'morning', map: true, search: 'hummus', latitude: 31.78, longitude: 35.23, radius: 1200,
+  });
 });
 
 test('place details reject malformed ids and slugs', async () => {

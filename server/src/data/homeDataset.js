@@ -41,6 +41,7 @@ export const homePlaces = Object.freeze([
     location: { type: 'Point', coordinates: [35.2122, 31.7858] },
     category: 'market',
     interests: ['walking', 'culture', 'food', 'history', 'markets'],
+    bestTime: ['morning'],
     visitMinutes: 25,
     routeOrder: null,
     sourceKeys: ['qudspath-home-mahane-v1'],

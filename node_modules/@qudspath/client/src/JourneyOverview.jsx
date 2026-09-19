@@ -12,18 +12,32 @@ const ADJUST_OPTIONS = [
   'Avoid stairs where possible',
 ];
 
-export default function JourneyOverview({ journey, onBack, onAdjust, onStart, onNavigateToPlace }) {
+export default function JourneyOverview({ journey, onBack, onAdjust, onRebuild, onStart, onNavigateToPlace }) {
   const [openStop, setOpenStop] = useState(null);
   const [selectedPlace, setSelectedPlace] = useState(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [selectedAdjustment, setSelectedAdjustment] = useState(ADJUST_OPTIONS[0]);
   const [extraMinutes, setExtraMinutes] = useState(30);
+  const [rebuildState, setRebuildState] = useState('idle');
+  const [rebuildError, setRebuildError] = useState('');
   const stops = Array.isArray(journey?.orderedStops) ? journey.orderedStops : [];
   const fallbackGeometry = journey?.fallbackGeometry || buildFallbackGeometry(stops);
   const totalDistance = journey?.distanceMeters ? `${(journey.distanceMeters / 1000).toFixed(1)} km` : 'Estimated';
-  const totalDuration = journey?.estimatedTotalDurationMinutes ? `${journey.estimatedTotalDurationMinutes} min` : '2 hr 45 min';
+  const totalDuration = journey?.estimatedTotalDurationMinutes ? `${journey.estimatedTotalDurationMinutes} min` : (stops.length ? 'Estimated' : 'Not available');
   const recommendationSource = journey?.recommendationSource === 'ai' ? 'Personalized by AI' : 'Personalized by planner';
   const aiUnavailable = (journey?.recommendationWarnings || []).some(warning => /AI unavailable/i.test(warning));
+  const handleRebuild = async () => {
+    setRebuildState('loading');
+    setRebuildError('');
+    try {
+      const rebuilt = await onRebuild?.();
+      if (!rebuilt?.orderedStops?.length) throw new Error('Could not rebuild this route.');
+      setRebuildState('success');
+    } catch (error) {
+      setRebuildState('error');
+      setRebuildError(error.message || 'Could not rebuild this route.');
+    }
+  };
 
   if (adjustOpen) {
     return (
@@ -97,13 +111,28 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onStart, on
       </div>
 
       <footer className="builder-footer overview-footer">
-        <button type="button" className="builder-continue builder-continue--final pressable" onClick={onStart}>
-          <PlayIcon />
-          Start journey
-        </button>
-        <button type="button" className="overview-adjust pressable" onClick={() => setAdjustOpen(true)}>
-          Adjust route
-        </button>
+        {stops.length ? (
+          <>
+            <button type="button" className="builder-continue builder-continue--final pressable" onClick={onStart}>
+              <PlayIcon />
+              Start journey
+            </button>
+            <button type="button" className="overview-adjust pressable" onClick={() => setAdjustOpen(true)}>
+              Adjust route
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="overview-rebuild-note" role="status">Your start location is outside the Jerusalem route area. Rebuild this route to plan it within Jerusalem.</p>
+            {rebuildError && <p className="overview-rebuild-error" role="alert">{rebuildError}</p>}
+            <button type="button" className="builder-continue builder-continue--final pressable" onClick={handleRebuild} disabled={rebuildState === 'loading'} aria-disabled={rebuildState === 'loading'}>
+              {rebuildState === 'loading' ? 'Rebuilding route...' : 'Rebuild route'}
+            </button>
+            <button type="button" className="overview-adjust pressable" onClick={() => setAdjustOpen(true)}>
+              Adjust route instead
+            </button>
+          </>
+        )}
       </footer>
       {selectedPlace && (
         <PlaceDetailsSheet

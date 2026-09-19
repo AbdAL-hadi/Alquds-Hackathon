@@ -13,6 +13,7 @@ import { createPlaceRepository } from '../src/repositories/placeRepository.js';
 import { seedDemoData } from '../src/services/seedDemoData.js';
 import { seedRealData } from '../src/services/seedRealData.js';
 import { seedHomeData } from '../src/services/seedHomeData.js';
+import { seedHospitalityData } from '../src/services/seedHospitalityData.js';
 
 let mongo;
 let database;
@@ -541,4 +542,49 @@ test('expanded Jerusalem seed stays idempotent with fifteen sourced curated plac
   assert(places.every(place => sourceIds.has(place.operationalSourceId.toString())));
   const response = await request(app).get('/api/places').expect(200);
   assert(expectedSlugs.every(slug => response.body.data.some(place => place.slug === slug)));
+});
+
+test('hospitality seed is idempotent and the places API filters sourced restaurants and hotels', async () => {
+  const first = await seedHospitalityData(database.models);
+  const second = await seedHospitalityData(database.models);
+  assert.deepEqual(first.counts, { sources: 14, places: 14, routeNodes: 14, routeEdges: 0, contents: 28 });
+  assert.deepEqual(second.counts, first.counts);
+  assert.equal(second.changes.places.inserted, 0);
+  assert.equal(second.changes.places.skipped, 14);
+
+  const restaurants = await request(app).get('/api/places?type=restaurant&search=hummus&published=true').expect(200);
+  assert.deepEqual(restaurants.body.data.map(place => place.slug), ['hummus-ben-sira-jerusalem']);
+  assert.equal(restaurants.body.data[0].placeType, 'restaurant');
+  assert.equal(restaurants.body.data[0].rating, null);
+
+  const hotels = await request(app).get('/api/places?type=hotel&latitude=31.78&longitude=35.23&radius=2500').expect(200);
+  assert(hotels.body.data.length >= 1);
+  assert(hotels.body.data.every(place => place.placeType === 'hotel'));
+  const detail = await request(app).get('/api/places/abu-shukri-jerusalem').expect(200);
+  assert.equal(detail.body.data.name.en, 'Abu Shukri');
+  assert(detail.body.data.sources.every(source => source.url.includes('openstreetmap.org')));
+});
+
+test('map places API returns only visible published coordinates and applies category and verified-feature filters', async () => {
+  const all = await request(app).get('/api/places?map=true&published=true').expect(200);
+  assert(all.body.data.length >= 34);
+  assert.equal(new Set(all.body.data.map(place => place.id)).size, all.body.data.length);
+  assert(all.body.data.every(place => (
+    place.mapVisibility === true
+    && place.location?.type === 'Point'
+    && Array.isArray(place.location.coordinates)
+    && place.location.coordinates.length === 2
+    && Number.isFinite(place.location.coordinates[0])
+    && Number.isFinite(place.location.coordinates[1])
+  )));
+  assert.equal(all.body.data.some(place => place.slug === 'private-demo-place'), false);
+
+  const religious = await request(app).get('/api/places?map=true&type=religious').expect(200);
+  assert(religious.body.data.length > 0);
+  assert(religious.body.data.every(place => place.categories.includes('religious')));
+
+  const morning = await request(app).get('/api/places?map=true&feature=morning').expect(200);
+  assert.deepEqual(morning.body.data.map(place => place.slug), ['mahane-yehuda-market']);
+  assert.deepEqual(morning.body.data[0].bestTime, ['morning']);
+  assert(morning.body.data[0].features.includes('morning'));
 });

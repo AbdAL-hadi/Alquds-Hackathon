@@ -83,3 +83,34 @@ test('curated routes number markers in ascending distance from the selected star
   });
   assert.deepEqual(plan.orderedStops.map(stop => stop.slug), ['b-market', 'c-museum', 'a-gate']);
 });
+
+test('planner keeps a Jerusalem itinerary when GPS coordinates are outside the local catalog', () => {
+  const spatialPlaces = [
+    { ...places[0], location: { type: 'Point', coordinates: [35.234, 31.78] } },
+    { ...places[1], location: { type: 'Point', coordinates: [35.231, 31.78] } },
+    { ...places[2], location: { type: 'Point', coordinates: [35.232, 31.78] } },
+  ];
+  const plan = planJourney({
+    ...basePreferences,
+    startLocation: 'Use my location',
+    startCoordinates: { longitude: 35.2547, latitude: 32.249 },
+    interests: ['walking', 'history'],
+    availableHours: 3,
+    budgetMinor: 5000,
+  }, { places: spatialPlaces, routeEdges: [] });
+  assert.equal(plan.preferences.startCoordinates, null);
+  assert.equal(plan.orderedStops.length, 3);
+  assert(plan.geometry?.coordinates?.length >= 2);
+  assert(plan.warnings.some(warning => /outside the Jerusalem route area/i.test(warning)));
+});
+
+test('planner keeps restaurants and hotels opt-in even when their interests match', () => {
+  const hospitality = [
+    { ...places[0], id: '000000000000000000000005', slug: 'restaurant', placeType: 'restaurant', category: 'restaurant', interests: ['food', 'culture'] },
+    { ...places[0], id: '000000000000000000000006', slug: 'hotel', placeType: 'hotel', category: 'hotel', interests: ['culture', 'walking'] },
+  ];
+  const defaultPlan = planJourney({ ...basePreferences, interests: ['walking', 'food', 'culture'], availableHours: 5 }, { places: hospitality, routeEdges: [] });
+  const optedInPlan = planJourney({ ...basePreferences, interests: ['walking', 'food', 'culture'], availableHours: 5, includeRestaurants: true, includeHotels: true }, { places: hospitality, routeEdges: [] });
+  assert.equal(defaultPlan.orderedStops.length, 0);
+  assert.deepEqual(new Set(optedInPlan.orderedStops.map(stop => stop.placeType)), new Set(['restaurant', 'hotel']));
+});

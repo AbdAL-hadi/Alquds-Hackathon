@@ -9,6 +9,7 @@ import {
   listJourneys,
   markStopVisited,
   previewJourney,
+  rebuildJourney,
   saveJourney,
   skipStop,
   startJourney,
@@ -40,6 +41,7 @@ test('journey API helpers call creation and management endpoints with JSON bodie
   assert.equal((await markStopVisited('journey-1', 'stop-1')).data.status, 'planned');
   assert.equal((await skipStop('journey-1', 'stop-2')).data.status, 'planned');
   assert.equal((await completeJourney('journey-1')).data.status, 'planned');
+  assert.equal((await rebuildJourney('journey-1')).data.status, 'planned');
   assert.equal(calls[0].path, '/api/journeys/preview');
   assert.equal(calls[0].options.method, 'POST');
   assert.equal(JSON.parse(calls[0].options.body).interests[0], 'walking');
@@ -57,6 +59,8 @@ test('journey API helpers call creation and management endpoints with JSON bodie
   assert.equal(calls[9].path, '/api/journeys/journey-1/stops/stop-1/visit?sessionId=local-demo-session');
   assert.equal(calls[10].path, '/api/journeys/journey-1/stops/stop-2/skip?sessionId=local-demo-session');
   assert.equal(calls[11].path, '/api/journeys/journey-1/complete?sessionId=local-demo-session');
+  assert.equal(calls[12].path, '/api/journeys/journey-1/rebuild?sessionId=local-demo-session');
+  assert.equal(calls[12].options.method, 'POST');
 });
 
 test('journey API helpers can rely on authenticated session without userId query strings', async t => {

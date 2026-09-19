@@ -21,8 +21,9 @@ import JourneyUpdated from './JourneyUpdated.jsx';
 import JourneyScreen from './JourneyScreen.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
+import MapScreen from './MapScreen.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
-import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, saveJourney, skipStop, startJourney } from './journeyApi.js';
+import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, rebuildJourney, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
 import { getPlace } from './placesApi.js';
 import { GUEST_SESSION_ID } from './session.js';
@@ -176,6 +177,7 @@ function App() {
     else if (tab === 'explore') {
       openFeedExplore();
     }
+    else if (tab === 'map') setView('map');
     else if (tab === 'profile') {
       setView('profile');
       if (currentUser) void loadProfile();
@@ -346,6 +348,20 @@ function App() {
       setBuilderLoading(false);
     }
   };
+  const rebuildCurrentJourney = async () => {
+    if (!currentJourney?.id) return null;
+    setJourneysError('');
+    try {
+      const response = await rebuildJourney(currentJourney.id, journeyIdentity());
+      if (!response.data?.orderedStops?.length) throw new Error('Could not rebuild this route. Please adjust the journey preferences.');
+      setCurrentJourney(response.data);
+      await loadJourneySummaries();
+      return response.data;
+    } catch (error) {
+      setJourneysError(error.message || 'Could not rebuild this route.');
+      throw error;
+    }
+  };
 
   const selectJourney = async (journeyId, nextView = 'journey') => {
     setJourneysError('');
@@ -469,6 +485,7 @@ function App() {
 
   const navActive = (() => {
     if (view === 'feed') return 'feed';
+    if (view === 'map') return 'map';
     if (view === 'profile' || view === 'passport') return 'profile';
     if (view.startsWith('builder') || ['generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
     return 'home';
@@ -540,6 +557,7 @@ function App() {
         journey={currentJourney}
         onBack={() => setView('recommendation')}
         onAdjust={() => setView('builder-1')}
+        onRebuild={rebuildCurrentJourney}
         onStart={() => {
           setNavigationTargetId(null);
           setAutoNavigate(false);
@@ -680,6 +698,30 @@ function App() {
     );
   }
 
+  if (view === 'map') {
+    return renderShell(
+      <MapScreen
+        currentJourney={currentJourney}
+        onViewPlace={(place) => openPlaceDetail(place, 'map')}
+        onAddPlace={addPlaceToJourney}
+        onCreateJourney={() => startBuilder()}
+        onViewJourney={() => setView('journey')}
+        onNavigatePlace={(place) => {
+          const target = currentJourney?.orderedStops?.find(stop => (
+            String(stop.placeId) === String(place?.id) || stop.slug === place?.slug
+          ));
+          if (!target) {
+            setView('journey');
+            return;
+          }
+          setNavigationTargetId(target.placeId);
+          setAutoNavigate(true);
+          setView('active-journey');
+        }}
+      />
+    );
+  }
+
   if (view === 'place-detail') {
     return renderShell(
       <PlaceDetail
@@ -687,6 +729,7 @@ function App() {
         placeId={selectedPlaceId}
         initialPlace={selectedPlacePreview}
         onBack={closePlaceDetail}
+        onAddToJourney={addPlaceToJourney}
         onNavigate={(place) => {
           const target = currentJourney?.orderedStops?.find(stop => (
             String(stop.placeId) === String(place?.id) || stop.slug === place?.slug
