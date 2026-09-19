@@ -8394,6 +8394,123 @@ button:focus-visible {
   line-height: 1.45;
 }
 
+.vision-choice-sheet {
+  min-height: 0;
+}
+
+.vision-choice-list {
+  display: grid;
+  gap: 10px;
+}
+
+.vision-choice {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid rgba(21,59,50,.13);
+  border-radius: 16px;
+  color: var(--color-green-primary);
+  background: rgba(255,255,255,.72);
+  text-align: left;
+}
+
+.vision-choice--price {
+  border-color: rgba(184,138,68,.32);
+  background: rgba(184,138,68,.09);
+}
+
+.vision-choice__icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--color-gold);
+  background: rgba(184,138,68,.14);
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.vision-choice > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vision-choice strong {
+  font-size: 15px;
+}
+
+.vision-choice small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.vision-choice > i {
+  color: var(--color-text-secondary);
+  font-size: 24px;
+  font-style: normal;
+}
+
+.fair-price-icon {
+  color: #8a672f;
+}
+
+.fair-price-result {
+  gap: 14px;
+}
+
+.fair-price-result__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fair-price-card {
+  display: grid;
+  gap: 7px;
+  padding: 16px;
+  border: 1px solid rgba(184,138,68,.33);
+  border-radius: 16px;
+  color: var(--color-green-primary);
+  background: rgba(184,138,68,.1);
+}
+
+.fair-price-card > span,
+.fair-price-card small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fair-price-card > strong {
+  color: var(--color-green-primary);
+  font-size: 29px;
+  line-height: 1.1;
+}
+
+.fair-price-card--empty {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.fair-price-message {
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--color-text-secondary);
+  background: rgba(21,59,50,.06);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

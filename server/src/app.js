@@ -3,6 +3,7 @@ import { createAdminRouter } from './routes/admin.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createFeedRouter } from './routes/feed.js';
 import { createDiscoveryRouter } from './routes/discovery.js';
+import { createVisionRouter } from './routes/vision.js';
 import { createGuideRoutesRouter } from './routes/guideRoutes.js';
 import { createGuideSessionsRouter } from './routes/guideSessions.js';
 import { createJourneysRouter } from './routes/journeys.js';
@@ -12,7 +13,7 @@ import { createProfileRouter } from './routes/profile.js';
 import { createRoutesRouter } from './routes/routes.js';
 import { createOptionalAuthMiddleware } from './middleware/auth.js';
 
-export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, clientOrigin = '', placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, guideRouteRepository = {}, guideSessionRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, aiRecommendationService = null, adminApiToken = '' }) {
+export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, clientOrigin = '', placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, guideRouteRepository = {}, guideSessionRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, productVisionService = null, fairPriceService = null, aiRecommendationService = null, adminApiToken = '' }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -51,6 +52,7 @@ export function createApp({ isDatabaseReady, authRepository = null, secureCookie
   app.use('/api/guide-sessions', createGuideSessionsRouter({ isDatabaseReady, guideSessionRepository }));
   app.use('/api/feed', createFeedRouter({ isDatabaseReady, feedRepository, mediaStorage, adminApiToken }));
   app.use('/api/discovery', createDiscoveryRouter({ isDatabaseReady, journeyRepository, heritageVisionService }));
+  app.use('/api/vision', createVisionRouter({ productVisionService, fairPriceService }));
   app.use('/api/places', createPlacesRouter({ isDatabaseReady, placeRepository }));
   app.use('/api/routes', createRoutesRouter({ routeService }));
   app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled: Boolean(authRepository), aiRecommendationService }));
