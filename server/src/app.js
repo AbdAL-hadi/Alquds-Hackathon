@@ -10,9 +10,27 @@ import { createProfileRouter } from './routes/profile.js';
 import { createRoutesRouter } from './routes/routes.js';
 import { createOptionalAuthMiddleware } from './middleware/auth.js';
 
-export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, aiRecommendationService = null, adminApiToken = '' }) {
+export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, clientOrigin = '', placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, aiRecommendationService = null, adminApiToken = '' }) {
   const app = express();
   app.disable('x-powered-by');
+
+  const allowedOrigin = String(clientOrigin || '').replace(/\/+$/, '');
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigin && origin === allowedOrigin) {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Access-Control-Allow-Credentials', 'true');
+      res.set('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      res.set('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+      res.set('Access-Control-Allow-Headers', 'Accept, Content-Type, X-Admin-Token');
+      res.set('Access-Control-Max-Age', '86400');
+      return res.status(204).end();
+    }
+    return next();
+  });
+
   app.use(express.json({ limit: '32kb' }));
   app.use(createOptionalAuthMiddleware(authRepository));
 
