@@ -45,10 +45,13 @@ const tabs = [
   ['profile', 'Profile', ProfileIcon],
 ];
 
-export default function BottomNav({ active, onChange }) {
+export default function BottomNav({ active, onChange, currentUser = null }) {
+  const visibleTabs = currentUser?.role === 'tour_guide'
+    ? tabs.map(tab => (tab[0] === 'journey' ? ['guide', 'Guide', JourneyIcon] : tab))
+    : tabs;
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
-      {tabs.map(([id, label, Icon]) => {
+      {visibleTabs.map(([id, label, Icon]) => {
         const isActive = id === active;
         return (
           <button

@@ -19,6 +19,8 @@ import ExploreScreen from './ExploreScreen.jsx';
 import PlaceDetail from './PlaceDetail.jsx';
 import JourneyUpdated from './JourneyUpdated.jsx';
 import JourneyScreen from './JourneyScreen.jsx';
+import GuideDashboard from './GuideDashboard.jsx';
+import GuideRouteEditor from './GuideRouteEditor.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
 import MapScreen from './MapScreen.jsx';
@@ -39,6 +41,7 @@ function App() {
   const [exploreFilter, setExploreFilter] = useState('All');
   const [builderData, setBuilderData] = useState({});
   const [currentJourney, setCurrentJourney] = useState(null);
+  const [selectedGuideRouteId, setSelectedGuideRouteId] = useState(null);
   const [navigationTargetId, setNavigationTargetId] = useState(null);
   const [autoNavigate, setAutoNavigate] = useState(false);
   const [openFeedUpload, setOpenFeedUpload] = useState(false);
@@ -170,6 +173,7 @@ function App() {
 
   const goTab = (tab) => {
     if (tab === 'journey') setView('journey');
+    else if (tab === 'guide') setView(currentUser?.role === 'tour_guide' ? 'guide-dashboard' : 'journey');
     else if (tab === 'feed') {
       setFeedInitialMode('feed');
       setView('feed');
@@ -487,6 +491,7 @@ function App() {
     if (view === 'feed') return 'feed';
     if (view === 'map') return 'map';
     if (view === 'profile' || view === 'passport') return 'profile';
+    if (currentUser?.role === 'tour_guide' && (view === 'guide-dashboard' || view === 'guide-route-editor')) return 'guide';
     if (view.startsWith('builder') || ['generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
     return 'home';
   })();
@@ -496,7 +501,8 @@ function App() {
       <div className="screen-scroll">
         {content}
       </div>
-      <BottomNav active={navActive} onChange={goTab} />
+      {/* <BottomNav active={navActive} onChange={goTab} /> */}
+      <BottomNav active={navActive} onChange={goTab} currentUser={currentUser} />
     </main>
   );
 
@@ -614,6 +620,52 @@ function App() {
           setNavigationTargetId(place.placeId);
           setAutoNavigate(true);
           setView('active-journey');
+        }}
+      />
+    );
+  }
+
+  if (view === 'guide-dashboard' || view === 'guide-route-editor') {
+    if (currentUser?.role !== 'tour_guide') {
+      return renderShell(
+        <JourneyScreen
+          journey={currentJourney}
+          journeys={journeySummaries}
+          loading={journeysStatus === 'loading'}
+          error={journeysError}
+          cancelingJourneyId={cancelingJourneyId}
+          onSelectJourney={selectJourney}
+          onContinue={continueJourney}
+          onCancelJourney={cancelJourney}
+          onPlanNew={() => startBuilder()}
+          onRetry={() => void loadJourneySummaries()}
+          onNavigateToPlace={(place) => {
+            setNavigationTargetId(place.placeId);
+            setAutoNavigate(true);
+            setView('active-journey');
+          }}
+        />
+      );
+    }
+    if (view === 'guide-route-editor') {
+      return renderShell(
+        <GuideRouteEditor
+          routeId={selectedGuideRouteId}
+          currentUser={currentUser}
+          onBack={() => setView('guide-dashboard')}
+        />
+      );
+    }
+    return renderShell(
+      <GuideDashboard
+        currentUser={currentUser}
+        onCreateRoute={() => {
+          setSelectedGuideRouteId(null);
+          setView('guide-route-editor');
+        }}
+        onEditRoute={(route) => {
+          setSelectedGuideRouteId(route?.id || null);
+          setView('guide-route-editor');
         }}
       />
     );

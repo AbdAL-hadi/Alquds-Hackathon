@@ -1,6 +1,8 @@
 import {
   createContentSchema,
   createFeedPostSchema,
+  createGuideRouteSchema,
+  createGuideSessionSchema,
   createJourneySchema,
   createPassportSchema,
   createPlaceSchema,
@@ -19,6 +21,8 @@ export function createModels(connection) {
     RouteEdge: connection.models.RouteEdge || connection.model('RouteEdge', createRouteEdgeSchema()),
     Content: connection.models.Content || connection.model('Content', createContentSchema()),
     FeedPost: connection.models.FeedPost || connection.model('FeedPost', createFeedPostSchema()),
+    GuideRoute: connection.models.GuideRoute || connection.model('GuideRoute', createGuideRouteSchema()),
+    GuideSession: connection.models.GuideSession || connection.model('GuideSession', createGuideSessionSchema()),
     Journey: connection.models.Journey || connection.model('Journey', createJourneySchema()),
     Passport: connection.models.Passport || connection.model('Passport', createPassportSchema()),
     User: connection.models.User || connection.model('User', createUserSchema()),

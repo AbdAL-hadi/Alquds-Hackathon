@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
 import { getProfile, updateProfile } from '../src/profileApi.js';
 
 const profile = await readFile(new URL('../src/ProfileScreen.jsx', import.meta.url), 'utf8');
@@ -55,4 +59,29 @@ test('Profile navigation and rendering cover guest access, real Passport data, j
 test('Profile edit sheet stays above the bottom navigation and can scroll', () => {
   assert.match(styles, /\.profile-edit-overlay\s*\{[\s\S]*z-index: 2600;/);
   assert.match(styles, /\.profile-edit-sheet\s*\{[\s\S]*max-height: 85dvh;[\s\S]*overflow-y: auto;[\s\S]*overscroll-behavior: contain;/);
+});
+
+test('guide details render only for a tour guide', async () => {
+  const vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { default: ProfileScreen } = await vite.ssrLoadModule('/src/ProfileScreen.jsx');
+    const user = { id: 'user-1', displayName: 'Traveler', email: 'traveler@example.test', role: 'user' };
+    const guideProfile = { publicName: 'Old City Guide', languages: ['Arabic', 'English'], bio: 'Local walks', verificationStatus: 'verified' };
+    const render = currentUser => renderToStaticMarkup(createElement(ProfileScreen, { currentUser, profile: { user: currentUser } }));
+
+    const regular = render({ ...user, guideProfile });
+    assert.doesNotMatch(regular, /profile-guide|Tour Guide|Verified Guide|Old City Guide/);
+
+    const guide = render({ ...user, role: 'tour_guide', guideProfile });
+    assert.match(guide, /Tour Guide/);
+    assert.match(guide, /Old City Guide/);
+    assert.match(guide, /Arabic، English/);
+    assert.match(guide, /Local walks/);
+    assert.match(guide, /Verified Guide/);
+
+    const pending = render({ ...user, role: 'tour_guide', guideProfile: { ...guideProfile, verificationStatus: 'pending' } });
+    assert.doesNotMatch(pending, /Verified Guide/);
+  } finally {
+    await vite.close();
+  }
 });

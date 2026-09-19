@@ -4,6 +4,8 @@ import { createApp } from './app.js';
 import { createAdminRepository } from './repositories/adminRepository.js';
 import { createAuthRepository } from './repositories/authRepository.js';
 import { createJourneyRepository } from './repositories/journeyRepository.js';
+import { createGuideRouteRepository } from './repositories/guideRouteRepository.js';
+import { createGuideSessionRepository } from './repositories/guideSessionRepository.js';
 import { createPassportRepository } from './repositories/passportRepository.js';
 import { createPlaceRepository } from './repositories/placeRepository.js';
 import { createOrsService } from './services/orsService.js';
@@ -25,6 +27,8 @@ const app = createApp({
   clientOrigin: config.clientOrigin,
   placeRepository: createPlaceRepository(database.models),
   journeyRepository: createJourneyRepository(database.models),
+  guideRouteRepository: createGuideRouteRepository(database.models),
+  guideSessionRepository: createGuideSessionRepository(database.models),
   passportRepository: createPassportRepository(database.models),
   feedRepository: createFeedRepository(database.models),
   mediaStorage: createCloudinaryStorage(config),

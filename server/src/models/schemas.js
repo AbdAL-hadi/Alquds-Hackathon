@@ -60,6 +60,28 @@ const localizedTextSchema = new Schema({
   en: requiredText,
 }, { _id: false });
 
+const guideProfileSchema = new Schema({
+  publicName: String,
+  bio: String,
+  languages: [String],
+  profilePhotoUrl: String,
+  yearsOfExperience: Number,
+  certification: String,
+  verificationStatus: { type: String, enum: ['pending', 'verified', 'rejected'] },
+}, { _id: false });
+
+const guideRouteStopSchema = new Schema({
+  placeId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },
+  guideNotes: { type: String, trim: true, default: null, maxlength: 1000 },
+}, { _id: false });
+
+const guideRouteMeetingPointSchema = new Schema({
+  type: { type: String, required: true, enum: ['place', 'custom'] },
+  placeId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },
+  name: { type: String, trim: true, default: null, maxlength: 120 },
+  location: { type: pointSchema, default: null },
+}, { _id: false });
+
 export function createUserSchema() {
   return new Schema({
     name: { type: String, trim: true, default: null, maxlength: 80 },
@@ -69,7 +91,91 @@ export function createUserSchema() {
     passwordHash: { ...requiredText, select: false },
     avatarUrl: { type: String, trim: true, default: null, maxlength: 2048 },
     preferredLanguage: { type: String, required: true, enum: CONTENT_LANGUAGES, default: 'ar' },
+    role: { type: String, required: true, enum: ['user', 'tour_guide', 'admin'], default: 'user' },
+    guideProfile: { type: guideProfileSchema, default: undefined },
   }, { timestamps: true });
+}
+
+export function createGuideRouteSchema() {
+  const schema = new Schema({
+    guideId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    title: { ...requiredText, maxlength: 120 },
+    description: { type: String, trim: true, default: null, maxlength: 2000 },
+    languages: {
+      type: [{ type: String, enum: CONTENT_LANGUAGES }],
+      required: true,
+      validate: { validator: value => Array.isArray(value) && value.length > 0, message: 'At least one language is required' },
+    },
+    stops: { type: [guideRouteStopSchema], default: [] },
+    meetingPoint: { type: guideRouteMeetingPointSchema, default: null },
+    geometry: { type: lineStringSchema, default: null },
+    distanceMeters: { type: Number, default: null, min: 0 },
+    durationSeconds: { type: Number, default: null, min: 0 },
+    routeSource: { type: String, trim: true, default: null },
+    routeUpdatedAt: { type: Date, default: null },
+    status: { type: String, required: true, enum: ['draft', 'published', 'archived'], default: 'draft' },
+    visibility: { type: String, required: true, enum: ['public', 'private'], default: 'private' },
+    publishedAt: { type: Date, default: null },
+  }, { timestamps: true });
+  schema.index({ status: 1, visibility: 1, updatedAt: -1 });
+  schema.index({ guideId: 1, status: 1, updatedAt: -1 });
+  return schema;
+}
+
+export function createGuideSessionSchema() {
+  const guideSessionStopSchema = new Schema({
+    placeId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },
+    guideNotes: { type: String, trim: true, default: null, maxlength: 1000 },
+  }, { _id: false });
+
+  const routeSnapshotSchema = new Schema({
+    title: { ...requiredText, maxlength: 120 },
+    description: { type: String, trim: true, default: null, maxlength: 2000 },
+    languages: {
+      type: [{ type: String, enum: CONTENT_LANGUAGES }],
+      required: true,
+      validate: { validator: value => Array.isArray(value) && value.length > 0, message: 'At least one language is required' },
+    },
+    stops: {
+      type: [guideSessionStopSchema],
+      required: true,
+      validate: { validator: value => Array.isArray(value) && value.length >= 2, message: 'A session route requires at least two stops' },
+    },
+    meetingPoint: { type: guideRouteMeetingPointSchema, required: true },
+    geometry: { type: lineStringSchema, required: true },
+    distanceMeters: { type: Number, required: true, min: 0 },
+    durationSeconds: { type: Number, required: true, min: 0 },
+    routeSource: { type: String, trim: true, default: null },
+    routeVisibility: { type: String, required: true, enum: ['public', 'private'] },
+  }, { _id: false });
+
+  const participantSchema = new Schema({
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    joinedAt: { type: Date, required: true },
+    lastSeenAt: { type: Date, default: null },
+    status: { type: String, required: true, enum: ['joined', 'left'], default: 'joined' },
+  }, { _id: false });
+
+  const schema = new Schema({
+    guideId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    guideRouteId: { type: Schema.Types.ObjectId, ref: 'GuideRoute', required: true, index: true },
+    routeSnapshot: { type: routeSnapshotSchema, required: true, immutable: true },
+    joinCode: { type: String, required: true, unique: true, index: true },
+    visibility: { type: String, required: true, enum: ['public', 'private'] },
+    status: { type: String, required: true, enum: ['scheduled', 'live', 'ended', 'cancelled'], default: 'scheduled' },
+    scheduledAt: { type: Date, default: null },
+    maxParticipants: { type: Number, required: true, min: 1, max: 50, default: 20, validate: Number.isInteger },
+    participants: { type: [participantSchema], default: [] },
+    currentStopIndex: { type: Number, default: null, min: 0, validate: { validator: value => value === null || Number.isInteger(value), message: 'currentStopIndex must be an integer or null' } },
+    startedAt: { type: Date, default: null },
+    endedAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
+  }, { timestamps: true });
+  schema.index({ status: 1 });
+  schema.index({ scheduledAt: 1 });
+  schema.index({ visibility: 1, status: 1, scheduledAt: 1 });
+  schema.index({ guideId: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'live' } });
+  return schema;
 }
 
 export function createUserSessionSchema() {

@@ -15,6 +15,8 @@ function id(value) {
 }
 
 export function presentUser(user) {
+  const role = user.role || 'user';
+  const guideProfile = user.guideProfile;
   return {
     id: id(user._id || user.id),
     name: user.name || user.displayName,
@@ -22,6 +24,16 @@ export function presentUser(user) {
     email: user.email,
     avatarUrl: user.avatarUrl || null,
     preferredLanguage: user.preferredLanguage || 'ar',
+    role,
+    ...(role === 'tour_guide' && guideProfile ? { guideProfile: {
+      publicName: guideProfile.publicName,
+      bio: guideProfile.bio,
+      languages: guideProfile.languages || [],
+      profilePhotoUrl: guideProfile.profilePhotoUrl,
+      yearsOfExperience: guideProfile.yearsOfExperience,
+      certification: guideProfile.certification,
+      verificationStatus: guideProfile.verificationStatus,
+    } } : {}),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -130,6 +142,7 @@ export function createAuthRepository(models) {
           normalizedEmail,
           passwordHash: await hashPassword(password),
           preferredLanguage: 'ar',
+          role: 'user',
         });
         await claimGuestData(models, id(user._id), sessionId);
         return { data: presentUser(user.toObject()) };

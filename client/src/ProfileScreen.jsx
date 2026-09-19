@@ -40,6 +40,7 @@ const AR_LANGUAGE = '\u0627\u0644\u0644\u063a\u0629';
 const AR_ARABIC = '\u0627\u0644\u0639\u0631\u0628\u064a\u0629';
 const AR_AVATAR = '\u0631\u0627\u0628\u0637 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0634\u062e\u0635\u064a\u0629';
 const AR_SAVE = '\u062d\u0641\u0638 \u0627\u0644\u062a\u0639\u062f\u064a\u0644';
+const GUIDE_STATUS = { pending: 'قيد المراجعة', verified: 'Verified Guide', rejected: 'مرفوض' };
 
 function formatDate(value) {
   if (!value) return '';
@@ -165,6 +166,17 @@ export default function ProfileScreen({
       {!loading && error && <div className="profile-error" role="alert"><span>{error || AR_PROFILE_ERROR}</span><button type="button" className="pressable" onClick={onRetry}>{AR_RETRY}</button></div>}
       {!loading && !error && (
         <>
+          {user.role === 'tour_guide' && (
+            <section className="profile-section profile-guide" aria-labelledby="profile-guide-title">
+              <div className="profile-section__heading"><h2 id="profile-guide-title">الملف الإرشادي</h2><span className="profile-guide__badge">Tour Guide</span></div>
+              <dl>
+                <div><dt>الاسم المعروض</dt><dd>{user.guideProfile?.publicName || user.displayName || '—'}</dd></div>
+                <div><dt>اللغات</dt><dd>{user.guideProfile?.languages?.join('، ') || '—'}</dd></div>
+                <div><dt>نبذة</dt><dd>{user.guideProfile?.bio || '—'}</dd></div>
+                <div><dt>حالة التحقق</dt><dd><span className={user.guideProfile?.verificationStatus === 'verified' ? 'profile-guide__verified' : ''}>{GUIDE_STATUS[user.guideProfile?.verificationStatus] || 'غير محددة'}</span></dd></div>
+              </dl>
+            </section>
+          )}
           <section className="profile-stats" aria-label="Profile summary">
             <ProfileStat value={journeys.length} label={AR_JOURNEY} />
             <ProfileStat value={journeys.filter(journey => journey.status === 'completed').length} label={AR_COMPLETED_JOURNEY} />

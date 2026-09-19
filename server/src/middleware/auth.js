@@ -21,6 +21,19 @@ export function requireAuth(req, res, next) {
   return res.status(401).json({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication required' } });
 }
 
+export function requireRole(...allowedRoles) {
+  const allowed = new Set(allowedRoles);
+  return (req, res, next) => {
+    if (!req.auth?.userId || !req.auth?.user) {
+      return res.status(401).json({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication required' } });
+    }
+    const role = req.auth.user?.role || 'user';
+    req.auth.role = role;
+    if (allowed.has(role)) return next();
+    return res.status(403).json({ error: { code: 'INSUFFICIENT_ROLE', message: 'Insufficient role' } });
+  };
+}
+
 export function authCookieName() {
   return AUTH_COOKIE_NAME;
 }
