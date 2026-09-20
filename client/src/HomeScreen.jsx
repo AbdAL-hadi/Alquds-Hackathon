@@ -78,6 +78,7 @@ export default function HomeScreen({
   currentJourney,
   guidedSession,
   guidedSessionCount = 0,
+  publicGuidedSessions = [],
   onNavigate,
   onStartBuilder,
   onViewPlace,
@@ -86,6 +87,8 @@ export default function HomeScreen({
   onJoinGuideSession,
   onOpenGuidedSession,
   onOpenGuidedSessions,
+  onOpenPublicGuidedSession,
+  onOpenPublicGuidedSessions,
 }) {
   const [activeTheme, setActiveTheme] = useState(null);
   const [pendingJourney, setPendingJourney] = useState(null);
@@ -162,6 +165,22 @@ export default function HomeScreen({
             {guidedSessionCount > 1 && (
               <button type="button" className="updated-secondary pressable" onClick={onOpenGuidedSessions}>My Guided Journeys</button>
             )}
+          </div>
+        </section>
+      )}
+
+      {!!publicGuidedSessions.length && (
+        <section className="home-section home-section--guided-public" aria-labelledby="home-public-guided-title">
+          <SectionHeader title="Guided Journeys" action="See all" onClick={onOpenPublicGuidedSessions} id="home-public-guided-title" />
+          <div className="home-public-guided-list">
+            {publicGuidedSessions.map(session => (
+              <button key={session.id} type="button" className="home-public-guided-row pressable" onClick={() => onOpenPublicGuidedSession?.(session)}>
+                <span className={`home-public-guided-row__status home-public-guided-row__status--${session.status}`}>{session.status === 'live' ? 'Live now' : 'Upcoming'}</span>
+                <strong>{guidedSessionTitle(session)}</strong>
+                <small>{guidedSessionMeta(session)}</small>
+                <small>{guidedSessionCapacity(session)}</small>
+              </button>
+            ))}
           </div>
         </section>
       )}
@@ -254,13 +273,19 @@ function journeyProgress(journey) {
   };
 }
 
-function SectionHeader({ title, action, onClick }) {
+function SectionHeader({ title, action, onClick, id }) {
   return (
     <div className="section-header">
-      <p className="type-label">{title}</p>
+      <p className="type-label" id={id}>{title}</p>
       <button type="button" className="text-button pressable" onClick={onClick}>{action}</button>
     </div>
   );
+}
+
+function guidedSessionCapacity(session) {
+  if (session?.isFull) return 'Session full';
+  if (Number.isFinite(session?.capacityRemaining)) return `${session.capacityRemaining} ${session.capacityRemaining === 1 ? 'spot' : 'spots'} left`;
+  return `${session?.stopCount || 0} stops`;
 }
 
 function JourneyCard({ journey, onClick }) {

@@ -54,6 +54,10 @@ test('GuideRouteEditor source covers Phase 5 editor behavior without blocked fea
   assert.match(source, /Route Details/);
   assert.match(source, /Archived routes are view only/);
   assert.match(source, /Save Draft/);
+  assert.match(source, /useRef/);
+  assert.match(source, /routeActionRef/);
+  assert.match(source, /saveDraft = async \(\{ nested = false \} = \{\}\)/);
+  assert.match(source, /saveDraft\(\{ nested: true \}\)/);
   assert.match(source, /Add Place/);
   assert.match(source, /createGuideRoute\(payload\)/);
   assert.match(source, /updateGuideRoute\(routeId, payload\)/);

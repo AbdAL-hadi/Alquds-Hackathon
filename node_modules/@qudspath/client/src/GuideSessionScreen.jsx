@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import RouteMap from './components/RouteMap.jsx';
-import { advanceGuideSessionToNextStop, createGuideSession, endGuideSession, getGuideSession, getParticipantGuideSession, joinGuideSession, previewGuideSessionByCode, startGuideSession } from './guideSessionsApi.js';
+import {
+  advanceGuideSessionToNextStop,
+  createGuideSession,
+  endGuideSession,
+  getGuideSession,
+  getParticipantGuideSession,
+  getPublicGuideSession,
+  joinGuideSession,
+  joinPublicGuideSession,
+  previewGuideSessionByCode,
+  startGuideSession,
+} from './guideSessionsApi.js';
+import { buildGuideSessionJoinUrl, normalizeJoinCode } from './guideSessionShareLinks.js';
 import { createParticipantSessionPoller, PARTICIPANT_SESSION_POLL_MS } from './participantSessionPolling.js';
 import { localizedValue } from './services/text.js';
 
@@ -11,6 +24,12 @@ const JOIN_ERROR_MESSAGES = {
   GUIDE_SESSION_NOT_FOUND: "We couldn't find that session code.",
   GUIDE_SESSION_NOT_JOINABLE: 'This guided session is no longer available to join.',
   GUIDE_SESSION_FULL: 'This guided session is full.',
+  GUIDE_CANNOT_JOIN_OWN_SESSION: 'Guides cannot join their own session.',
+};
+const PUBLIC_JOIN_ERROR_MESSAGES = {
+  GUIDE_SESSION_NOT_FOUND: 'This guided journey is no longer available.',
+  GUIDE_SESSION_NOT_JOINABLE: 'This guided journey is no longer available to join.',
+  GUIDE_SESSION_FULL: 'This guided journey is full.',
   GUIDE_CANNOT_JOIN_OWN_SESSION: 'Guides cannot join their own session.',
 };
 
@@ -53,6 +72,10 @@ function joinErrorMessage(error) {
   return JOIN_ERROR_MESSAGES[error?.code] || error?.message || 'Could not load this guided session. Please try again.';
 }
 
+function publicJoinErrorMessage(error) {
+  return PUBLIC_JOIN_ERROR_MESSAGES[error?.code] || error?.message || 'Could not join this guided journey. Please try again.';
+}
+
 function participantTitle(session) {
   return session?.routeTitle || 'Guided journey';
 }
@@ -66,11 +89,21 @@ function formatDistance(meters) {
   return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
 }
 
+function languageText(languages = []) {
+  return languages.length ? languages.map(value => ({ ar: 'Arabic', en: 'English' }[value] || value)).join(', ') : 'Set by guide';
+}
+
 function sessionTimeText(session) {
   if (session?.status === 'live') return 'Live now';
   if (session?.status === 'ended') return session?.endedAt ? formatDateTime(session.endedAt) : 'Completed';
   if (session?.status === 'cancelled') return session?.cancelledAt ? formatDateTime(session.cancelledAt) : 'Cancelled';
   return session?.scheduledAt ? formatDateTime(session.scheduledAt) : 'Start time set by guide';
+}
+
+function capacityText(session) {
+  if (session?.isFull) return 'Session full';
+  const remaining = Number.isFinite(session?.capacityRemaining) ? session.capacityRemaining : null;
+  return remaining == null ? 'Space available' : `${remaining} ${remaining === 1 ? 'spot' : 'spots'} left`;
 }
 
 function placeTitle(place) {
@@ -125,45 +158,75 @@ function participantUpdateAnnouncement(previous, next) {
   return '';
 }
 
-export function GuideSessionJoin({ onBack, onDone, onOpenJourney }) {
-  const [code, setCode] = useState('');
+export function GuideSessionJoin({ initialJoinCode = '', onBack, onDone, onOpenJourney, onJoinIntentResolved }) {
+  const [code, setCode] = useState(() => normalizeJoinCode(initialJoinCode) || '');
   const [preview, setPreview] = useState(null);
   const [joined, setJoined] = useState(null);
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
+  const previewInFlightRef = useRef(false);
+  const joinInFlightRef = useRef(false);
+  const previewCodeRef = useRef('');
   const cleanCode = code.trim().toUpperCase();
   const visibleSession = joined || preview;
 
-  const loadPreview = async event => {
-    event.preventDefault();
-    if (!cleanCode || status === 'loading') return;
+  const loadPreview = async (event, codeOverride = cleanCode) => {
+    event?.preventDefault?.();
+    const nextCode = normalizeJoinCode(codeOverride);
+    if (!nextCode || previewInFlightRef.current) return;
+    previewInFlightRef.current = true;
+    previewCodeRef.current = nextCode;
     setStatus('loading');
     setError('');
     setPreview(null);
     setJoined(null);
     try {
-      const response = await previewGuideSessionByCode(cleanCode);
+      const response = await previewGuideSessionByCode(nextCode);
+      if (previewCodeRef.current !== nextCode) return;
       setPreview(response.data);
       setStatus('preview');
     } catch (requestError) {
+      if (previewCodeRef.current !== nextCode) return;
       setError(joinErrorMessage(requestError));
       setStatus('idle');
+    } finally {
+      previewInFlightRef.current = false;
     }
   };
 
+  useEffect(() => {
+    const nextCode = normalizeJoinCode(initialJoinCode);
+    if (!nextCode) return;
+    setCode(nextCode);
+    void loadPreview(null, nextCode);
+  }, [initialJoinCode]);
+
   const join = async () => {
-    if (!cleanCode || status === 'joining') return;
+    if (!cleanCode || joinInFlightRef.current) return;
+    joinInFlightRef.current = true;
     setStatus('joining');
     setError('');
     try {
       const response = await joinGuideSession(cleanCode);
+      onJoinIntentResolved?.();
       setJoined(response.data);
       setPreview(response.data);
       setStatus('joined');
     } catch (requestError) {
       setError(joinErrorMessage(requestError));
       setStatus('preview');
+    } finally {
+      joinInFlightRef.current = false;
     }
+  };
+
+  const updateCode = value => {
+    const nextCode = value.toUpperCase();
+    setCode(nextCode);
+    setError('');
+    setJoined(null);
+    setPreview(null);
+    if (status !== 'joining') setStatus('idle');
   };
 
   if (joined) {
@@ -199,7 +262,7 @@ export function GuideSessionJoin({ onBack, onDone, onOpenJourney }) {
           <span>Session code</span>
           <input
             value={code}
-            onChange={event => setCode(event.target.value.toUpperCase())}
+            onChange={event => updateCode(event.target.value)}
             autoComplete="off"
             inputMode="text"
             maxLength="12"
@@ -366,6 +429,175 @@ export function MyGuidedSessions({ sessions = [], loading = false, error = '', o
   );
 }
 
+export function PublicGuidedSessions({ sessions = [], loading = false, error = '', onBack, onOpenSession, onRetry }) {
+  const [filter, setFilter] = useState('all');
+  const visible = sessions.filter(session => filter === 'all' || session.status === filter);
+  const live = visible.filter(session => session.status === 'live');
+  const upcoming = visible.filter(session => session.status === 'scheduled');
+
+  return (
+    <section className="guided-journey-screen" aria-labelledby="public-guided-title">
+      <BackButton onBack={onBack} />
+      <p className="stop-label">QudsPath</p>
+      <h1 id="public-guided-title">Guided Journeys</h1>
+      <p className="guide-session-lede">Live and upcoming public guided routes through Jerusalem.</p>
+      <div className="guide-section-tabs public-session-tabs" role="tablist" aria-label="Guided journey filter">
+        {[
+          ['all', 'All'],
+          ['live', 'Live'],
+          ['scheduled', 'Upcoming'],
+        ].map(([value, label]) => (
+          <button key={value} type="button" role="tab" aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>
+        ))}
+      </div>
+      {loading && <State title="Loading guided journeys" body="Please wait while public sessions load." />}
+      {error && <p className="guide-inline-error" role="alert">{error}</p>}
+      {!loading && !error && !sessions.length && <State title="No public guided journeys are available right now." body="Private sessions are still available with a guide's session code." />}
+      {!loading && !error && !!sessions.length && !visible.length && <State title="No guided journeys match this filter." body="Try another status." />}
+      {!!live.length && <PublicSessionGroup title="Live Now" sessions={live} onOpenSession={onOpenSession} />}
+      {!!upcoming.length && <PublicSessionGroup title="Upcoming" sessions={upcoming} onOpenSession={onOpenSession} />}
+      <div className="guide-session-actions">
+        <button type="button" className="updated-secondary pressable" onClick={onRetry}>Refresh</button>
+      </div>
+    </section>
+  );
+}
+
+function PublicSessionGroup({ title, sessions, onOpenSession }) {
+  return (
+    <section className="guided-session-group" aria-labelledby={`public-${title.toLowerCase().replace(/\s+/g, '-')}`}>
+      <h2 id={`public-${title.toLowerCase().replace(/\s+/g, '-')}`}>{title}</h2>
+      <div className="guided-session-list">
+        {sessions.map(session => <PublicSessionRow key={session.id} session={session} onOpenSession={onOpenSession} />)}
+      </div>
+    </section>
+  );
+}
+
+function PublicSessionRow({ session, onOpenSession }) {
+  return (
+    <button type="button" className="guided-session-row public-session-row pressable" onClick={() => onOpenSession?.(session)}>
+      <span className={`guide-status guide-status--${session.status}`}>{session.status === 'live' ? 'Live now' : 'Scheduled'}</span>
+      <strong>{participantTitle(session)}</strong>
+      <small>{guideName(session)} - {sessionTimeText(session)}</small>
+      <small>{session.stopCount || 0} stops - {formatDuration(session.durationSeconds)} - {capacityText(session)}</small>
+    </button>
+  );
+}
+
+export function PublicGuideSessionDetail({ sessionId, initialSession = null, currentUser, onBack, onRequireAuth, onJoined }) {
+  const [session, setSession] = useState(initialSession || null);
+  const [status, setStatus] = useState(initialSession ? 'ready' : 'loading');
+  const [error, setError] = useState('');
+  const [joinStatus, setJoinStatus] = useState('idle');
+  const [joinError, setJoinError] = useState('');
+  const joinInFlightRef = useRef(false);
+  const id = sessionId || initialSession?.id;
+
+  const load = async () => {
+    if (!id) return;
+    setStatus('loading');
+    setError('');
+    try {
+      const response = await getPublicGuideSession(id);
+      setSession(response.data);
+      setStatus('ready');
+    } catch (requestError) {
+      setError(requestError?.code === 'GUIDE_SESSION_NOT_FOUND' ? 'This guided journey is no longer available.' : requestError.message || 'Could not load this guided journey.');
+      setStatus('error');
+    }
+  };
+
+  useEffect(() => {
+    if (!initialSession && id) void load();
+  }, [id]);
+
+  const join = async () => {
+    if (!session?.id || joinInFlightRef.current) return;
+    if (!currentUser) {
+      onRequireAuth?.(session);
+      return;
+    }
+    joinInFlightRef.current = true;
+    setJoinStatus('joining');
+    setJoinError('');
+    try {
+      const response = await joinPublicGuideSession(session.id);
+      setJoinStatus('joined');
+      onJoined?.(response.data);
+    } catch (requestError) {
+      setJoinError(publicJoinErrorMessage(requestError));
+      setJoinStatus('idle');
+      if (requestError?.code === 'GUIDE_SESSION_FULL' || requestError?.code === 'GUIDE_SESSION_NOT_JOINABLE' || requestError?.code === 'GUIDE_SESSION_NOT_FOUND') {
+        void load();
+      }
+    } finally {
+      joinInFlightRef.current = false;
+    }
+  };
+
+  if (status === 'loading') {
+    return <section className="guided-journey-screen"><BackButton onBack={onBack} /><State title="Loading guided journey" body="Please wait while this public guided journey loads." /></section>;
+  }
+
+  if (status === 'error' || !session) {
+    return <section className="guided-journey-screen"><BackButton onBack={onBack} /><State title="This guided journey is no longer available." body={error || 'Try another public guided journey.'} action="Retry" onAction={load} /></section>;
+  }
+
+  const stops = previewStops(session);
+  return (
+    <section className="guided-journey-screen" aria-labelledby="public-session-title">
+      <BackButton onBack={onBack} />
+      <div className="guide-session-title-row">
+        <div>
+          <p className="stop-label">{session.status === 'live' ? 'Live now' : 'Public guided journey'}</p>
+          <h1 id="public-session-title">{participantTitle(session)}</h1>
+        </div>
+        <span className={`guide-status guide-status--${session.status}`}>{session.status === 'live' ? 'Live now' : 'Scheduled'}</span>
+      </div>
+      {session.routeDescription && <p className="guide-session-lede">{session.routeDescription}</p>}
+      <section className="join-guide" aria-label="Guide">
+        {session.guide?.profilePhotoUrl && <img src={session.guide.profilePhotoUrl} alt={`${guideName(session)} profile`} />}
+        <div>
+          <strong>{guideName(session)}</strong>
+          {session.guide?.verificationStatus === 'verified' && <span>Verified guide</span>}
+          {session.guide?.bio && <span>{session.guide.bio}</span>}
+        </div>
+      </section>
+      <dl className="guide-session-summary" aria-label="Public guided journey summary">
+        <Summary label="Time" value={sessionTimeText(session)} />
+        <Summary label="Meeting point" value={meetingPointText(session.meetingPoint)} />
+        <Summary label="Languages" value={languageText(session.languages)} />
+        <Summary label="Distance" value={formatDistance(session.distanceMeters)} />
+        <Summary label="Duration" value={formatDuration(session.durationSeconds)} />
+        <Summary label="People" value={`${session.participantCount || 0}/${session.maxParticipants || 0}`} />
+      </dl>
+      {session.geometry && (
+        <section className="guide-session-map-section" aria-label={`Route map for ${participantTitle(session)}`}>
+          <RouteMap geometry={session.geometry} stops={stops} routeSource={session.routeSource} className="guide-session-map" showMarkerDetails={false} />
+        </section>
+      )}
+      <ol className="join-stop-list" aria-label="Stops">
+        {stops.map((stop, index) => (
+          <li key={`${stop.placeId}-${index}`}>
+            <strong>{String(index + 1).padStart(2, '0')}</strong>
+            <span>{stopName(stop, 'Stop')}</span>
+          </li>
+        ))}
+      </ol>
+      {joinError && <p className="guide-inline-error" role="alert">{joinError}</p>}
+      <div className="guide-session-actions">
+        {session.isFull && <p className="join-note" role="status">Session full</p>}
+        {!currentUser && !session.isFull && <p className="join-note">Sign in to join this guided journey.</p>}
+        <button type="button" className="builder-continue builder-continue--final pressable" disabled={session.isFull || joinStatus === 'joining'} aria-describedby={session.isFull ? 'public-session-full-note' : undefined} onClick={() => void join()}>
+          {session.isFull ? 'Session full' : joinStatus === 'joining' ? 'Joining...' : currentUser ? 'Join guided journey' : 'Sign in to join'}
+        </button>
+        {session.isFull && <span id="public-session-full-note" className="sr-only">This guided journey is full.</span>}
+      </div>
+    </section>
+  );
+}
+
 function GuidedSessionGroup({ title, sessions, onOpenSession }) {
   return (
     <section className="guided-session-group" aria-labelledby={`guided-${title.toLowerCase()}`}>
@@ -470,6 +702,78 @@ function StopTimeline({ stops, currentIndex, ended = false }) {
   );
 }
 
+function GuideSessionShareSheet({ joinCode, sessionTitle, open, onClose }) {
+  const code = normalizeJoinCode(joinCode);
+  const shareUrl = code ? buildGuideSessionJoinUrl(code) : null;
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const browserNavigator = globalThis.navigator;
+  const canShare = typeof browserNavigator?.share === 'function';
+
+  useEffect(() => {
+    let cancelled = false;
+    setQrDataUrl('');
+    if (!open || !shareUrl) return undefined;
+    QRCode.toDataURL(shareUrl, { margin: 2, width: 192, color: { dark: '#153B32', light: '#FFFFFF' } })
+      .then(dataUrl => { if (!cancelled) setQrDataUrl(dataUrl); })
+      .catch(() => { if (!cancelled) setFeedback('Could not prepare QR code.'); });
+    return () => { cancelled = true; };
+  }, [open, shareUrl]);
+
+  if (!open) return null;
+
+  const copy = async (value, successMessage) => {
+    setFeedback('');
+    try {
+      if (!browserNavigator?.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await browserNavigator.clipboard.writeText(value);
+      setFeedback(successMessage);
+    } catch {
+      setFeedback(successMessage.includes('code') ? "Couldn't copy code" : "Couldn't copy link");
+    }
+  };
+
+  const share = async () => {
+    if (!canShare || !shareUrl) return;
+    try {
+      await browserNavigator.share({
+        title: sessionTitle || 'QudsPath guided journey',
+        text: 'Preview and join this QudsPath guided journey.',
+        url: shareUrl,
+      });
+      setFeedback('Share sheet opened');
+    } catch {
+      setFeedback("Couldn't open share sheet");
+    }
+  };
+
+  return (
+    <div className="guide-share-overlay" role="presentation">
+      <button type="button" className="guide-share-backdrop" aria-label="Close share session sheet" onClick={onClose} />
+      <section className="guide-share-sheet" role="dialog" aria-modal="true" aria-labelledby="guide-share-title">
+        <span className="guide-share-handle" aria-hidden="true" />
+        <p className="stop-label">Share session</p>
+        <h2 id="guide-share-title">Share guided journey</h2>
+        <p>Guests can scan this code or open the link to preview and join the session.</p>
+        <div className="guide-share-qr" aria-label={`QR code for joining ${sessionTitle || 'this guided journey'}`}>
+          {qrDataUrl ? <img src={qrDataUrl} alt="" /> : <span>Preparing QR...</span>}
+        </div>
+        <dl className="guide-share-code">
+          <dt>Session code</dt>
+          <dd>{code || 'Unavailable'}</dd>
+        </dl>
+        <div className="guide-session-actions">
+          <button type="button" className="builder-continue builder-continue--final pressable" disabled={!shareUrl} onClick={() => copy(shareUrl, 'Link copied')}>Copy link</button>
+          <button type="button" className="updated-secondary pressable" disabled={!code} onClick={() => copy(code, 'Session code copied')}>Copy code</button>
+          {canShare && <button type="button" className="updated-secondary pressable" disabled={!shareUrl} onClick={() => void share()}>Share</button>}
+          <button type="button" className="guide-editor-back pressable" onClick={onClose}>Close</button>
+        </div>
+        {feedback && <p className="join-note" role="status" aria-live="polite">{feedback}</p>}
+      </section>
+    </div>
+  );
+}
+
 export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSession }) {
   const privateRoute = route?.visibility === 'private';
   const [scheduledAt, setScheduledAt] = useState('');
@@ -479,6 +783,8 @@ export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSe
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
   const [confirmStart, setConfirmStart] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const actionRef = useRef(null);
   const stopCount = route?.stops?.length || 0;
   const invalidMax = !Number.isInteger(Number(maxParticipants)) || Number(maxParticipants) < 1 || Number(maxParticipants) > 50;
 
@@ -488,7 +794,8 @@ export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSe
 
   const createSession = async event => {
     event.preventDefault();
-    if (!route?.id || invalidMax || status === 'saving') return;
+    if (!route?.id || invalidMax || actionRef.current) return;
+    actionRef.current = 'saving';
     setStatus('saving');
     setError('');
     try {
@@ -503,15 +810,18 @@ export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSe
     } catch (requestError) {
       setError(requestError.message || 'Could not create this session.');
       setStatus('idle');
+    } finally {
+      actionRef.current = null;
     }
   };
 
   const startNow = async () => {
-    if (!created?.id || status === 'starting') return;
+    if (!created?.id || actionRef.current === 'starting') return;
     if (isFutureSession(created) && !confirmStart) {
       setConfirmStart(true);
       return;
     }
+    actionRef.current = 'starting';
     setStatus('starting');
     setError('');
     try {
@@ -520,6 +830,7 @@ export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSe
     } catch (requestError) {
       setError(requestError.message || 'Could not start this session.');
       setStatus('created');
+      actionRef.current = null;
     }
   };
 
@@ -546,6 +857,7 @@ export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSe
           <Summary label="Session code" value={created.joinCode} />
         </dl>
         <div className="guide-session-actions">
+          <button type="button" className="updated-secondary pressable" onClick={() => setShareOpen(true)}>Share session</button>
           <button type="button" className="builder-continue builder-continue--final pressable" disabled={status === 'starting'} onClick={() => void startNow()}>
             {status === 'starting' ? 'Starting...' : 'Start Now'}
           </button>
@@ -562,6 +874,7 @@ export function GuideSessionCreate({ route, onBack, onOpenSessions, onOpenLiveSe
             onDismiss={() => setConfirmStart(false)}
           />
         )}
+        <GuideSessionShareSheet joinCode={created.joinCode} sessionTitle={title(created)} open={shareOpen} onClose={() => setShareOpen(false)} />
       </section>
     );
   }
@@ -624,6 +937,9 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
   const [ending, setEnding] = useState(false);
   const [advancing, setAdvancing] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const endingRef = useRef(false);
+  const advancingRef = useRef(false);
   const id = sessionId || initialSession?.id;
 
   const load = async () => {
@@ -645,7 +961,8 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
   }, [id]);
 
   const endSession = async () => {
-    if (!session?.id || ending) return;
+    if (!session?.id || endingRef.current) return;
+    endingRef.current = true;
     setEnding(true);
     setError('');
     try {
@@ -656,12 +973,14 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
     } catch (requestError) {
       setError(requestError.message || 'Could not end this session.');
     } finally {
+      endingRef.current = false;
       setEnding(false);
     }
   };
 
   const nextStop = async () => {
-    if (!session?.id || advancing) return;
+    if (!session?.id || advancingRef.current) return;
+    advancingRef.current = true;
     setAdvancing(true);
     setError('');
     try {
@@ -670,6 +989,7 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
     } catch (requestError) {
       setError(requestError.message || 'Could not move to the next stop.');
     } finally {
+      advancingRef.current = false;
       setAdvancing(false);
     }
   };
@@ -685,6 +1005,7 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
   const snapshot = session.routeSnapshot || {};
   const stops = snapshot.stops || [];
   const isLive = session.status === 'live';
+  const isShareable = session.status === 'scheduled' || session.status === 'live';
   const currentIndex = session.currentStopIndex ?? 0;
   const currentStop = stops[currentIndex] || null;
   const finalStop = isLive && stops.length > 0 && currentIndex >= stops.length - 1;
@@ -738,6 +1059,12 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
         </ol>
       </section>
 
+      {isShareable && !isLive && (
+        <div className="guide-session-actions">
+          <button type="button" className="updated-secondary pressable" onClick={() => setShareOpen(true)}>Share session</button>
+        </div>
+      )}
+
       {isLive && (
         <div className="guide-session-actions">
           {!finalStop && (
@@ -745,9 +1072,10 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
               {advancing ? 'Advancing...' : 'Next Stop'}
             </button>
           )}
-          <button type="button" className={finalStop ? 'builder-continue builder-continue--final pressable' : 'updated-secondary updated-secondary--danger pressable'} onClick={() => setConfirmEnd(true)}>
+          <button type="button" className={finalStop ? 'builder-continue builder-continue--final pressable' : 'updated-secondary updated-secondary--danger pressable'} disabled={ending} onClick={() => setConfirmEnd(true)}>
             End Session
           </button>
+          <button type="button" className="updated-secondary pressable" onClick={() => setShareOpen(true)}>Share</button>
         </div>
       )}
 
@@ -763,6 +1091,7 @@ function GuideSessionDetail({ mode, sessionId, initialSession, onBack, onOpenSes
           onDismiss={() => setConfirmEnd(false)}
         />
       )}
+      <GuideSessionShareSheet joinCode={session.joinCode} sessionTitle={title(session)} open={shareOpen} onClose={() => setShareOpen(false)} />
     </section>
   );
 }

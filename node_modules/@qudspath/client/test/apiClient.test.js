@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { apiClient, isHealthResponse } from '../src/apiClient.js';
 
 test('apiClient reads real HTTP responses, preserves 503, and limits request duration', async t => {
@@ -33,4 +34,12 @@ test('apiClient reads real HTTP responses, preserves 503, and limits request dur
 test('health validation rejects malformed and inconsistent responses', () => {
   assert.equal(isHealthResponse(null), false);
   assert.equal(isHealthResponse({ server: 'up', status: 'ready', database: 'down' }), false);
+});
+
+test('apiClient redacts join codes from development request logs', async () => {
+  const source = await readFile(new URL('../src/apiClient.js', import.meta.url), 'utf8');
+  assert.match(source, /redactApiLogUrl/);
+  assert.match(source, /guide-sessions\\\/join-preview/);
+  assert.match(source, /request \$\{options\.method \|\| 'GET'\} \$\{redactApiLogUrl\(requestUrl\)\}/);
+  assert.doesNotMatch(source, /logRequest\(`request \$\{options\.method \|\| 'GET'\} \$\{requestUrl\}`, options\)/);
 });

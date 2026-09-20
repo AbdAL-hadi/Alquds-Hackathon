@@ -464,6 +464,147 @@ test('GuideSession participant reads list only joined sessions and receive safe 
   await otherUser.agent.get(`/api/guide-sessions/participant/${live.body.data.id}`).expect(404);
 });
 
+test('GuideSession public discovery lists only public joinable sessions with safe details', async () => {
+  const guide = await createGuide('guide-session-public-guide@example.com');
+  await database.models.User.updateOne({ _id: guide.userId }, { $set: {
+    email: 'guide-session-public-guide@example.com',
+    normalizedEmail: 'guide-session-public-guide@example.com',
+    guideProfile: {
+      publicName: 'Public Guide',
+      bio: 'Old City walks',
+      languages: ['Arabic', 'English'],
+      profilePhotoUrl: 'https://example.com/public-guide.jpg',
+      yearsOfExperience: 6,
+      certification: 'Licensed',
+      verificationStatus: 'verified',
+    },
+  } });
+  const otherGuide = await createGuide('guide-session-public-live-guide@example.com');
+  const joined = await register('guide-session-public-joined@example.com');
+  const left = await register('guide-session-public-left@example.com');
+  const route = await createRoute(guide.userId, { languages: ['en'] });
+  const otherRoute = await createRoute(otherGuide.userId);
+
+  const scheduled = await createSession(guide.agent, route._id, { scheduledAt: '2027-02-02T10:00:00.000Z', maxParticipants: 2 }).expect(201);
+  const later = await createSession(guide.agent, route._id, { scheduledAt: '2027-03-02T10:00:00.000Z' }).expect(201);
+  const privateSession = await createSession(guide.agent, route._id, { visibility: 'private' }).expect(201);
+  const ended = await createSession(guide.agent, route._id).expect(201);
+  const cancelled = await createSession(guide.agent, route._id).expect(201);
+  const live = await createSession(otherGuide.agent, otherRoute._id).expect(201);
+
+  await database.models.GuideSession.updateOne({ _id: live.body.data.id }, { $set: { status: 'live', startedAt: new Date(), currentStopIndex: 0 } });
+  await database.models.GuideSession.updateOne({ _id: ended.body.data.id }, { $set: { status: 'ended', endedAt: new Date() } });
+  await database.models.GuideSession.updateOne({ _id: cancelled.body.data.id }, { $set: { status: 'cancelled', cancelledAt: new Date() } });
+  await database.models.GuideSession.updateOne({ _id: scheduled.body.data.id }, { $set: {
+    participants: [
+      { userId: joined.userId, joinedAt: new Date(), lastSeenAt: new Date(), status: 'joined' },
+      { userId: left.userId, joinedAt: new Date(), lastSeenAt: new Date(), status: 'left' },
+    ],
+  } });
+
+  const listed = await request(app).get('/api/guide-sessions/public').expect(200);
+  assert.equal(listed.body.data[0].status, 'live');
+  const firstScheduledIndex = listed.body.data.findIndex(session => session.status === 'scheduled');
+  assert(firstScheduledIndex > 0);
+  assert(listed.body.data.slice(0, firstScheduledIndex).every(session => session.status === 'live'));
+  assert(listed.body.data.slice(firstScheduledIndex).every(session => session.status === 'scheduled'));
+  assert(listed.body.data.some(session => session.id === scheduled.body.data.id));
+  assert(listed.body.data.some(session => session.id === later.body.data.id));
+  assert(!listed.body.data.some(session => session.id === privateSession.body.data.id));
+  assert(!listed.body.data.some(session => session.id === ended.body.data.id));
+  assert(!listed.body.data.some(session => session.id === cancelled.body.data.id));
+
+  const safe = listed.body.data.find(session => session.id === scheduled.body.data.id);
+  assert.equal(safe.visibility, 'public');
+  assert.equal(safe.routeTitle, 'Old City Heritage Walk');
+  assert.equal(safe.guide.publicName, 'Public Guide');
+  assert.equal(safe.guide.email, undefined);
+  assert.equal(safe.joinCode, undefined);
+  assert.equal(safe.participants, undefined);
+  assert.equal(safe.currentStopIndex, undefined);
+  assert.equal(safe.stops[0].guideNotes, undefined);
+  assert(safe.stops[0].place.name.en);
+  assert(safe.meetingPoint.place.name.en);
+  assert.equal(safe.participantCount, 1);
+  assert.equal(safe.maxParticipants, 2);
+  assert.equal(safe.capacityRemaining, 1);
+  assert.equal(safe.isFull, false);
+
+  const liveOnly = await request(app).get('/api/guide-sessions/public?status=live').expect(200);
+  assert(liveOnly.body.data.length >= 1);
+  assert(liveOnly.body.data.every(session => session.status === 'live'));
+  assert(liveOnly.body.data.some(session => session.id === live.body.data.id));
+  const englishOnly = await request(app).get('/api/guide-sessions/public?language=en').expect(200);
+  assert(englishOnly.body.data.length >= 1);
+  assert(englishOnly.body.data.every(session => session.languages.includes('en')));
+  await request(app).get('/api/guide-sessions/public?status=ended').expect(400);
+  await request(app).get('/api/guide-sessions/public?language=fr').expect(400);
+
+  const detail = await request(app).get(`/api/guide-sessions/public/${scheduled.body.data.id}`).expect(200);
+  assert.equal(detail.body.data.id, scheduled.body.data.id);
+  assert.equal(detail.body.data.joinCode, undefined);
+  assert.equal(detail.body.data.participants, undefined);
+  await request(app).get(`/api/guide-sessions/public/${privateSession.body.data.id}`).expect(404);
+  await request(app).get(`/api/guide-sessions/public/${ended.body.data.id}`).expect(404);
+  await request(app).get(`/api/guide-sessions/public/${cancelled.body.data.id}`).expect(404);
+});
+
+test('GuideSession public join is auth-bound, public-only, idempotent, and capacity-safe', async () => {
+  const guide = await createGuide('guide-session-public-join-guide@example.com');
+  const liveGuide = await createGuide('guide-session-public-join-live-guide@example.com');
+  const route = await createRoute(guide.userId);
+  const liveRoute = await createRoute(liveGuide.userId);
+  const session = await createSession(guide.agent, route._id, { maxParticipants: 2 }).expect(201);
+  const privateSession = await createSession(guide.agent, route._id, { visibility: 'private' }).expect(201);
+  const live = await createSession(liveGuide.agent, liveRoute._id).expect(201);
+  const user = await register('guide-session-public-join-user@example.com');
+  const other = await register('guide-session-public-join-other@example.com');
+
+  await database.models.GuideSession.updateOne({ _id: live.body.data.id }, { $set: { status: 'live', startedAt: new Date(), currentStopIndex: 0 } });
+
+  await request(app).post(`/api/guide-sessions/${session.body.data.id}/join-public`).send({ userId: guide.userId }).expect(401);
+  await guide.agent.post(`/api/guide-sessions/${session.body.data.id}/join-public`).expect(403, {
+    error: { code: 'GUIDE_CANNOT_JOIN_OWN_SESSION', message: 'Guides cannot join their own session' },
+  });
+  await user.agent.post(`/api/guide-sessions/${privateSession.body.data.id}/join-public`).expect(404);
+
+  const joined = await user.agent.post(`/api/guide-sessions/${session.body.data.id}/join-public`).send({ userId: guide.userId }).expect(200);
+  assert.equal(joined.body.data.alreadyJoined, true);
+  assert.equal(joined.body.data.joinCode, undefined);
+  assert.equal(joined.body.data.participants, undefined);
+  assert.equal(joined.body.data.stops[0].guideNotes, undefined);
+  await user.agent.post(`/api/guide-sessions/${session.body.data.id}/join-public`).expect(200);
+  let stored = await database.models.GuideSession.findById(session.body.data.id).lean();
+  assert.equal(stored.participants.length, 1);
+  assert.equal(id(stored.participants[0].userId), user.userId);
+
+  await database.models.GuideSession.updateOne(
+    { _id: session.body.data.id, 'participants.userId': user.userId },
+    { $set: { 'participants.$.status': 'left' } },
+  );
+  const rejoined = await user.agent.post(`/api/guide-sessions/${session.body.data.id}/join-public`).expect(200);
+  assert.equal(rejoined.body.data.participantCount, 1);
+
+  await other.agent.post(`/api/guide-sessions/${live.body.data.id}/join-public`).expect(200);
+
+  const full = await createSession(guide.agent, route._id, { maxParticipants: 1 }).expect(201);
+  await user.agent.post(`/api/guide-sessions/${full.body.data.id}/join-public`).expect(200);
+  await other.agent.post(`/api/guide-sessions/${full.body.data.id}/join-public`).expect(409, {
+    error: { code: 'GUIDE_SESSION_FULL', message: 'This guided session is full' },
+  });
+
+  const race = await createSession(guide.agent, route._id, { maxParticipants: 1 }).expect(201);
+  const first = await register('guide-session-public-race-a@example.com');
+  const second = await register('guide-session-public-race-b@example.com');
+  const results = await Promise.all([
+    first.agent.post(`/api/guide-sessions/${race.body.data.id}/join-public`),
+    second.agent.post(`/api/guide-sessions/${race.body.data.id}/join-public`),
+  ]);
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+  stored = await database.models.GuideSession.findById(race.body.data.id).lean();
+  assert.equal(stored.participants.filter(participant => participant.status === 'joined').length, 1);
+});
+
 test('GuideSession next-stop is guide-owned, live-only, atomic, and stops at the final stop', async () => {
   const guide = await createGuide('guide-session-next-stop-guide@example.com');
   const otherGuide = await createGuide('guide-session-next-stop-other@example.com');

@@ -4,6 +4,7 @@ function query(filters = {}) {
   const params = new URLSearchParams();
   if (filters.status) params.set('status', filters.status);
   if (filters.visibility) params.set('visibility', filters.visibility);
+  if (filters.language) params.set('language', filters.language);
   const value = params.toString();
   return value ? `?${value}` : '';
 }
@@ -27,6 +28,14 @@ export function getGuideSessions(filters, options) {
 
 export function getGuideSession(id, options) {
   return apiClient(`/guide-sessions/${encodeURIComponent(id)}`, options);
+}
+
+export function getPublicGuideSessions(filters, options) {
+  return apiClient(`/guide-sessions/public${query(filters)}`, options);
+}
+
+export function getPublicGuideSession(id, options) {
+  return apiClient(`/guide-sessions/public/${encodeURIComponent(id)}`, options);
 }
 
 export function updateGuideSession(id, data, options) {
@@ -55,6 +64,10 @@ export function previewGuideSessionByCode(joinCode, options) {
 
 export function joinGuideSession(joinCode, options) {
   return apiClient('/guide-sessions/join', json('POST', { joinCode }, options));
+}
+
+export function joinPublicGuideSession(id, options) {
+  return apiClient(`/guide-sessions/${encodeURIComponent(id)}/join-public`, { ...options, method: 'POST' });
 }
 
 export function getMyGuidedSessions(filters, options) {

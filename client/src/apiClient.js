@@ -14,6 +14,10 @@ function logRequest(message, ...args) {
 
 const API_BASE_URL = String(import.meta.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+function redactApiLogUrl(value) {
+  return String(value).replace(/(\/guide-sessions\/join-preview\/)[^/?#]+/g, '$1[code]');
+}
+
 export async function apiClient(path, { timeoutMs = 12000, signal, ...options } = {}) {
   const controller = new AbortController();
   let timedOut = false;
@@ -22,7 +26,7 @@ export async function apiClient(path, { timeoutMs = 12000, signal, ...options } 
   signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   const requestUrl = `${API_BASE_URL}/api${path}`;
-  logRequest(`request ${options.method || 'GET'} ${requestUrl}`, options);
+  logRequest(`request ${options.method || 'GET'} ${redactApiLogUrl(requestUrl)}`);
   try {
     const response = await fetch(requestUrl, {
       ...options,
@@ -31,7 +35,7 @@ export async function apiClient(path, { timeoutMs = 12000, signal, ...options } 
       cache: 'no-store',
       signal: controller.signal,
     });
-    logRequest(`response ${response.status} ${options.method || 'GET'} ${requestUrl}`);
+    logRequest(`response ${response.status} ${options.method || 'GET'} ${redactApiLogUrl(requestUrl)}`);
     if (response.status === 204) return null;
     let data;
     try { data = await response.json(); } catch (error) {
@@ -47,7 +51,7 @@ export async function apiClient(path, { timeoutMs = 12000, signal, ...options } 
     }
     return data;
   } catch (error) {
-    logRequest(`error ${options.method || 'GET'} ${requestUrl}`, error?.status || error?.code || error?.name || 'network');
+    logRequest(`error ${options.method || 'GET'} ${redactApiLogUrl(requestUrl)}`, error?.status || error?.code || error?.name || 'network');
     if (error instanceof ApiError) throw error;
     if (signal?.aborted && !timedOut) throw error;
     throw new ApiError(timedOut

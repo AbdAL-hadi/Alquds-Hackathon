@@ -21,14 +21,15 @@ import JourneyUpdated from './JourneyUpdated.jsx';
 import JourneyScreen from './JourneyScreen.jsx';
 import GuideDashboard from './GuideDashboard.jsx';
 import GuideRouteEditor from './GuideRouteEditor.jsx';
-import { GuideSessionCreate, GuideSessionDetails, GuideSessionJoin, GuideSessionLive, GuideSessionParticipant, MyGuidedSessions } from './GuideSessionScreen.jsx';
+import { GuideSessionCreate, GuideSessionDetails, GuideSessionJoin, GuideSessionLive, GuideSessionParticipant, MyGuidedSessions, PublicGuideSessionDetail, PublicGuidedSessions } from './GuideSessionScreen.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
 import MapScreen from './MapScreen.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
 import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, rebuildJourney, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
-import { getMyGuidedSessions } from './guideSessionsApi.js';
+import { getMyGuidedSessions, getPublicGuideSessions } from './guideSessionsApi.js';
+import { clearStoredGuideSessionJoinCode, getStoredGuideSessionJoinCode, parseGuideSessionJoinIntent, storeGuideSessionJoinCode } from './guideSessionShareLinks.js';
 import { getPlace } from './placesApi.js';
 import { GUEST_SESSION_ID } from './session.js';
 import 'leaflet/dist/leaflet.css';
@@ -36,6 +37,7 @@ import './styles.css';
 
 function App() {
   const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : 'home');
+  const [pendingJoinCode, setPendingJoinCode] = useState(() => parseGuideSessionJoinIntent(window.location)?.joinCode || getStoredGuideSessionJoinCode() || '');
   const [placeBackView, setPlaceBackView] = useState('explore');
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
   const [selectedPlacePreview, setSelectedPlacePreview] = useState(null);
@@ -47,9 +49,13 @@ function App() {
   const [selectedGuideRoute, setSelectedGuideRoute] = useState(null);
   const [selectedGuideSession, setSelectedGuideSession] = useState(null);
   const [selectedParticipantSession, setSelectedParticipantSession] = useState(null);
+  const [selectedPublicGuideSession, setSelectedPublicGuideSession] = useState(null);
   const [guidedSessions, setGuidedSessions] = useState([]);
   const [guidedSessionsStatus, setGuidedSessionsStatus] = useState('idle');
   const [guidedSessionsError, setGuidedSessionsError] = useState('');
+  const [publicGuidedSessions, setPublicGuidedSessions] = useState([]);
+  const [publicGuidedSessionsStatus, setPublicGuidedSessionsStatus] = useState('idle');
+  const [publicGuidedSessionsError, setPublicGuidedSessionsError] = useState('');
   const [guideDashboardSection, setGuideDashboardSection] = useState('routes');
   const [navigationTargetId, setNavigationTargetId] = useState(null);
   const [autoNavigate, setAutoNavigate] = useState(false);
@@ -107,6 +113,22 @@ function App() {
     }
   };
 
+  const loadPublicGuidedSessions = async (filters = {}) => {
+    setPublicGuidedSessionsStatus('loading');
+    setPublicGuidedSessionsError('');
+    try {
+      const response = await getPublicGuideSessions(filters);
+      const sessions = response.data || [];
+      setPublicGuidedSessions(sessions);
+      setPublicGuidedSessionsStatus('ready');
+      return sessions;
+    } catch (error) {
+      setPublicGuidedSessionsError(error.message || 'Could not load public guided journeys.');
+      setPublicGuidedSessionsStatus('error');
+      return [];
+    }
+  };
+
   const loadJourneySummaries = async (user = currentUser, { throwOnError = false } = {}) => {
     setJourneysStatus('loading');
     setJourneysError('');
@@ -147,6 +169,7 @@ function App() {
     } catch {
       // The journey screen can still open and create a new journey if restoration fails.
     }
+    await loadPublicGuidedSessions();
     if (user) {
       await loadProfile();
       await loadGuidedSessions();
@@ -165,15 +188,33 @@ function App() {
     if (restoreStarted.current) return;
     restoreStarted.current = true;
     (async () => {
+      const joinIntent = parseGuideSessionJoinIntent(window.location);
+      const joinCode = joinIntent?.joinCode || getStoredGuideSessionJoinCode() || pendingJoinCode;
+      if (joinCode) {
+        storeGuideSessionJoinCode(joinCode);
+        setPendingJoinCode(joinCode);
+      }
       try {
         const user = (await getCurrentUser()).data;
         setCurrentUser(user);
         await restoreUserData(user);
         setAuthStatus('authenticated');
+        if (joinCode) {
+          setPendingJoinCode(joinCode);
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+          setView('guide-session-join');
+        }
       } catch (error) {
         setCurrentUser(null);
         await restoreUserData(null);
         setAuthStatus(error.status === 401 ? 'guest' : 'guest-error');
+        if (joinCode) {
+          setPendingJoinCode(joinCode);
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+          setAuthPrompt('Sign in to join this guided journey.');
+          setPendingAuthView('guide-session-join');
+          setView('profile');
+        }
       }
     })();
   }, []);
@@ -187,6 +228,11 @@ function App() {
       setPendingAuthView(null);
       setAuthPrompt('');
     }
+  };
+
+  const clearPendingJoinIntent = () => {
+    clearStoredGuideSessionJoinCode();
+    setPendingJoinCode('');
   };
 
   const handleLogout = async () => {
@@ -209,6 +255,11 @@ function App() {
   };
 
   const goTab = (tab) => {
+    if (pendingJoinCode && tab !== 'profile') {
+      clearPendingJoinIntent();
+      setPendingAuthView(current => current === 'guide-session-join' ? null : current);
+      setAuthPrompt('');
+    }
     if (tab === 'journey') setView('journey');
     else if (tab === 'guide') setView(currentUser?.role === 'tour_guide' ? 'guide-dashboard' : 'journey');
     else if (tab === 'feed') {
@@ -241,10 +292,12 @@ function App() {
     }
   };
   const goHome = () => {
+    clearPendingJoinIntent();
     window.history.replaceState(null, '', window.location.pathname);
     setView('home');
   };
   const openGuideSessionJoin = () => {
+    clearPendingJoinIntent();
     if (!currentUser) {
       setAuthPrompt('Sign in to join a guided journey.');
       setPendingAuthView('guide-session-join');
@@ -267,6 +320,26 @@ function App() {
     }
     void loadGuidedSessions();
     setView('guided-sessions');
+  };
+  const openPublicGuidedSessions = () => {
+    void loadPublicGuidedSessions();
+    setView('public-guided-sessions');
+  };
+  const openPublicGuideSession = (session) => {
+    if (!session?.id) return;
+    setSelectedPublicGuideSession(session);
+    setView('public-guide-session-detail');
+  };
+  const requireAuthForPublicGuideSession = (session) => {
+    setSelectedPublicGuideSession(session || selectedPublicGuideSession);
+    setAuthPrompt('Sign in to join this guided journey.');
+    setPendingAuthView('public-guide-session-detail');
+    setView('profile');
+  };
+  const handlePublicGuideSessionJoined = (session) => {
+    setGuidedSessions(current => [session, ...current.filter(item => item.id !== session.id)]);
+    openParticipantSession(session);
+    void loadGuidedSessions();
   };
   const openPlaceDetail = (placeOrId, backView = 'explore', preview = null) => {
     const place = placeOrId && typeof placeOrId === 'object' ? placeOrId : preview;
@@ -796,11 +869,12 @@ function App() {
   }
 
   if (view === 'guide-session-join') {
-    return renderShell(<GuideSessionJoin onBack={goHome} onDone={goHome} onOpenJourney={(session) => {
+    return renderShell(<GuideSessionJoin initialJoinCode={pendingJoinCode} onBack={goHome} onDone={goHome} onOpenJourney={(session) => {
+      clearPendingJoinIntent();
       setGuidedSessions(current => [session, ...current.filter(item => item.id !== session.id)]);
       openParticipantSession(session);
       void loadGuidedSessions();
-    }} />);
+    }} onJoinIntentResolved={clearPendingJoinIntent} />);
   }
 
   if (view === 'participant-guide-session') {
@@ -816,6 +890,32 @@ function App() {
         onBack={goHome}
         onOpenSession={openParticipantSession}
         onRetry={loadGuidedSessions}
+      />
+    );
+  }
+
+  if (view === 'public-guided-sessions') {
+    return renderShell(
+      <PublicGuidedSessions
+        sessions={publicGuidedSessions}
+        loading={publicGuidedSessionsStatus === 'loading'}
+        error={publicGuidedSessionsError}
+        onBack={goHome}
+        onOpenSession={openPublicGuideSession}
+        onRetry={loadPublicGuidedSessions}
+      />
+    );
+  }
+
+  if (view === 'public-guide-session-detail') {
+    return renderShell(
+      <PublicGuideSessionDetail
+        sessionId={selectedPublicGuideSession?.id}
+        initialSession={selectedPublicGuideSession}
+        currentUser={currentUser}
+        onBack={openPublicGuidedSessions}
+        onRequireAuth={requireAuthForPublicGuideSession}
+        onJoined={handlePublicGuideSessionJoined}
       />
     );
   }
@@ -966,6 +1066,9 @@ function App() {
       guidedSessionCount={activeGuidedSessions(guidedSessions).length}
       onOpenGuidedSession={openParticipantSession}
       onOpenGuidedSessions={openMyGuidedSessions}
+      publicGuidedSessions={homePublicGuidedSessions(publicGuidedSessions)}
+      onOpenPublicGuidedSession={openPublicGuideSession}
+      onOpenPublicGuidedSessions={openPublicGuidedSessions}
     />
   );
 }
@@ -985,6 +1088,20 @@ function preferredGuidedSession(sessions = []) {
     if (aTime !== bTime) return aTime - bTime;
     return String(a.id).localeCompare(String(b.id));
   })[0] || null;
+}
+
+function homePublicGuidedSessions(sessions = []) {
+  return [...sessions]
+    .filter(session => session.status === 'live' || session.status === 'scheduled')
+    .sort((a, b) => {
+      if (a.status === 'live' && b.status !== 'live') return -1;
+      if (b.status === 'live' && a.status !== 'live') return 1;
+      const aTime = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+      const bTime = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+      if (aTime !== bTime) return aTime - bTime;
+      return String(a.id).localeCompare(String(b.id));
+    })
+    .slice(0, 3);
 }
 
 createRoot(document.getElementById('root')).render(

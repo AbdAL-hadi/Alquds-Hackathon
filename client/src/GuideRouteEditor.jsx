@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import RouteMap from './components/RouteMap.jsx';
 import { createGuideRoute, getGuideRoute, previewGuideRoute, publishGuideRoute, updateGuideRoute } from './guideRoutesApi.js';
 import { buildGuideRoutePayload, routeFormFromData, validateRouteForm } from './guideRouteEditorLogic.js';
@@ -58,6 +58,7 @@ export default function GuideRouteEditor({
   const [selector, setSelector] = useState(null);
   const [placeSearch, setPlaceSearch] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const routeActionRef = useRef(null);
 
   const archived = loadedRoute?.status === 'archived';
   const verified = currentUser?.guideProfile?.verificationStatus === 'verified';
@@ -136,11 +137,16 @@ export default function GuideRouteEditor({
     setSelector(null);
   };
 
-  const saveDraft = async () => {
+  const saveDraft = async ({ nested = false } = {}) => {
+    if (!nested && routeActionRef.current) return null;
+    if (!nested) routeActionRef.current = 'save';
     const errors = validateRouteForm(form, 'draft');
     setFieldErrors(errors);
     setError('');
-    if (Object.keys(errors).length) return null;
+    if (Object.keys(errors).length) {
+      if (!nested) routeActionRef.current = null;
+      return null;
+    }
     setSaving(true);
     try {
       const payload = buildGuideRoutePayload(form);
@@ -159,17 +165,23 @@ export default function GuideRouteEditor({
       return null;
     } finally {
       setSaving(false);
+      if (!nested) routeActionRef.current = null;
     }
   };
 
   const previewRoute = async () => {
+    if (routeActionRef.current) return;
+    routeActionRef.current = 'preview';
     const errors = validateRouteForm(form, 'preview');
     setFieldErrors(errors);
     setError('');
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      routeActionRef.current = null;
+      return;
+    }
     setPreviewing(true);
     try {
-      const saved = dirty || !routeId ? await saveDraft() : loadedRoute;
+      const saved = dirty || !routeId ? await saveDraft({ nested: true }) : loadedRoute;
       if (!saved?.id) return;
       const response = await previewGuideRoute(saved.id);
       setLoadedRoute(response.data);
@@ -181,21 +193,27 @@ export default function GuideRouteEditor({
       setError(requestError.message || 'Could not preview this route.');
     } finally {
       setPreviewing(false);
+      routeActionRef.current = null;
     }
   };
 
   const publishRoute = async () => {
+    if (routeActionRef.current) return;
     if (!verified) {
       setError('Publishing is available to verified guides.');
       return;
     }
+    routeActionRef.current = 'publish';
     const errors = validateRouteForm(form, 'publish');
     setFieldErrors(errors);
     setError('');
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      routeActionRef.current = null;
+      return;
+    }
     setPublishing(true);
     try {
-      const saved = dirty || !routeId ? await saveDraft() : loadedRoute;
+      const saved = dirty || !routeId ? await saveDraft({ nested: true }) : loadedRoute;
       if (!saved?.id) return;
       const response = await publishGuideRoute(saved.id);
       setLoadedRoute(response.data);
@@ -207,6 +225,7 @@ export default function GuideRouteEditor({
       setError(requestError.message || 'Could not publish this route.');
     } finally {
       setPublishing(false);
+      routeActionRef.current = null;
     }
   };
 

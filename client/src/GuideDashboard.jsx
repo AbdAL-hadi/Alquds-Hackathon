@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { archiveGuideRoute, deleteGuideRoute, getGuideRoutes } from './guideRoutesApi.js';
 import { cancelGuideSession, getGuideSessions, startGuideSession } from './guideSessionsApi.js';
 
@@ -125,6 +125,8 @@ export default function GuideDashboard({
   const [pendingSessionAction, setPendingSessionAction] = useState(null);
   const [busyRouteId, setBusyRouteId] = useState(null);
   const [busySessionId, setBusySessionId] = useState(null);
+  const routeActionRef = useRef(null);
+  const sessionActionRef = useRef(null);
   const guideProfile = currentUser?.guideProfile || {};
   const isVerified = guideProfile.verificationStatus === 'verified';
   const displayName = guideProfile.publicName || currentUser?.displayName || currentUser?.name || 'Guide';
@@ -164,7 +166,8 @@ export default function GuideDashboard({
   }, []);
 
   const deleteRoute = async route => {
-    if (!route?.id || busyRouteId) return;
+    if (!route?.id || routeActionRef.current) return;
+    routeActionRef.current = route.id;
     setBusyRouteId(route.id);
     setError('');
     try {
@@ -174,12 +177,14 @@ export default function GuideDashboard({
     } catch (requestError) {
       setError(requestError.message || 'Could not delete this route.');
     } finally {
+      routeActionRef.current = null;
       setBusyRouteId(null);
     }
   };
 
   const archiveRoute = async route => {
-    if (!route?.id || busyRouteId) return;
+    if (!route?.id || routeActionRef.current) return;
+    routeActionRef.current = route.id;
     setBusyRouteId(route.id);
     setError('');
     try {
@@ -188,12 +193,13 @@ export default function GuideDashboard({
     } catch (requestError) {
       setError(requestError.message || 'Could not archive this route.');
     } finally {
+      routeActionRef.current = null;
       setBusyRouteId(null);
     }
   };
 
   const startSession = async session => {
-    if (!session?.id || busySessionId) return;
+    if (!session?.id || sessionActionRef.current) return;
     if (isFutureSession(session)) {
       setPendingSessionAction({ type: 'start', session });
       return;
@@ -202,6 +208,8 @@ export default function GuideDashboard({
   };
 
   const runStartSession = async session => {
+    if (!session?.id || sessionActionRef.current) return;
+    sessionActionRef.current = session.id;
     setBusySessionId(session.id);
     setSessionsError('');
     try {
@@ -212,12 +220,14 @@ export default function GuideDashboard({
     } catch (requestError) {
       setSessionsError(requestError.message || 'Could not start this session.');
     } finally {
+      sessionActionRef.current = null;
       setBusySessionId(null);
     }
   };
 
   const runCancelSession = async session => {
-    if (!session?.id || busySessionId) return;
+    if (!session?.id || sessionActionRef.current) return;
+    sessionActionRef.current = session.id;
     setBusySessionId(session.id);
     setSessionsError('');
     try {
@@ -228,6 +238,7 @@ export default function GuideDashboard({
     } catch (requestError) {
       setSessionsError(requestError.message || 'Could not cancel this session.');
     } finally {
+      sessionActionRef.current = null;
       setBusySessionId(null);
     }
   };

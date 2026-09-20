@@ -45,6 +45,20 @@ function sendGuideSessionResult(res, result, successStatus = 200) {
 export function createGuideSessionsRouter({ isDatabaseReady, guideSessionRepository }) {
   const router = express.Router();
 
+  router.get('/public', async (req, res) => {
+    if (!await requireDatabase(isDatabaseReady, res)) return;
+    return sendGuideSessionResult(res, await guideSessionRepository.listPublic({
+      status: req.query.status,
+      language: req.query.language,
+    }));
+  });
+
+  router.get('/public/:id', async (req, res) => {
+    if (!await requireDatabase(isDatabaseReady, res)) return;
+    if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_GUIDE_SESSION_ID', 'Invalid guide session id');
+    return sendGuideSessionResult(res, await guideSessionRepository.findPublicById(req.params.id));
+  });
+
   router.get('/join-preview/:joinCode', requireAuth, async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     return sendGuideSessionResult(res, await guideSessionRepository.previewByJoinCode(req.params.joinCode, req.auth.userId));
@@ -53,6 +67,12 @@ export function createGuideSessionsRouter({ isDatabaseReady, guideSessionReposit
   router.post('/join', requireAuth, async (req, res) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     return sendGuideSessionResult(res, await guideSessionRepository.joinByCode(req.body?.joinCode, req.auth.userId));
+  });
+
+  router.post('/:id/join-public', requireAuth, async (req, res) => {
+    if (!await requireDatabase(isDatabaseReady, res)) return;
+    if (!validObjectId(req.params.id)) return error(res, 400, 'INVALID_GUIDE_SESSION_ID', 'Invalid guide session id');
+    return sendGuideSessionResult(res, await guideSessionRepository.joinPublic(req.params.id, req.auth.userId));
   });
 
   router.get('/my-sessions', requireAuth, async (req, res) => {

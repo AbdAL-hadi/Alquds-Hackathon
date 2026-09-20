@@ -54,7 +54,7 @@ test('bottom navigation swaps Journey for Guide only for tour guides', async () 
 test('main wires Guide tab to Guide Dashboard and keeps normal Journey fallback', () => {
   assert.match(main, /import GuideDashboard from '\.\/GuideDashboard\.jsx'/);
   assert.match(main, /import GuideRouteEditor from '\.\/GuideRouteEditor\.jsx'/);
-  assert.match(main, /import \{ GuideSessionCreate, GuideSessionDetails, GuideSessionJoin, GuideSessionLive, GuideSessionParticipant, MyGuidedSessions \} from '\.\/GuideSessionScreen\.jsx'/);
+  assert.match(main, /import \{[\s\S]*GuideSessionCreate[\s\S]*GuideSessionDetails[\s\S]*GuideSessionJoin[\s\S]*GuideSessionLive[\s\S]*GuideSessionParticipant[\s\S]*MyGuidedSessions[\s\S]*\} from '\.\/GuideSessionScreen\.jsx'/);
   assert.match(main, /tab === 'guide'[\s\S]*setView\(currentUser\?\.role === 'tour_guide' \? 'guide-dashboard' : 'journey'\)/);
   assert.match(main, /guide-session-create/);
   assert.match(main, /guide-session-live/);
@@ -127,6 +127,9 @@ test('GuideDashboard counts, filters, empty, error, and verified states render',
 });
 
 test('GuideDashboard source uses API loading and supported lifecycle actions only', () => {
+  assert.match(dashboardSource, /useRef/);
+  assert.match(dashboardSource, /routeActionRef/);
+  assert.match(dashboardSource, /sessionActionRef/);
   assert.match(dashboardSource, /getGuideRoutes\(\)/);
   assert.match(dashboardSource, /getGuideSessions\(\)/);
   assert.match(dashboardSource, /deleteGuideRoute\(route\.id\)/);
