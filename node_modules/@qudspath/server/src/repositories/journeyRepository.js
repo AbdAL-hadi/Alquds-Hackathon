@@ -99,6 +99,7 @@ function presentJourney(journey) {
     userId: journey.userId,
     sessionId: journey.sessionId,
     selectedDate: journey.selectedDate,
+    startTime: journey.startTime || null,
     startLocation: journey.startLocation,
     startCoordinates: journey.startCoordinates || null,
     destinationCoordinates: journey.destinationCoordinates || null,
@@ -268,6 +269,7 @@ export function presentJourneyPreview(plan) {
     userId: plan.preferences.userId,
     sessionId: plan.preferences.sessionId,
     selectedDate: plan.preferences.selectedDate,
+    startTime: plan.preferences.startTime,
     startLocation: plan.preferences.startLocation,
     startCoordinates: plan.preferences.startCoordinates,
     destinationCoordinates: plan.preferences.destinationCoordinates,
@@ -483,6 +485,7 @@ export function createJourneyRepository(models) {
         userId: plan.preferences.userId,
         sessionId: plan.preferences.sessionId,
         selectedDate: plan.preferences.selectedDate,
+        startTime: plan.preferences.startTime,
         startLocation: plan.preferences.startLocation,
         startCoordinates: plan.preferences.startCoordinates,
         destinationCoordinates: plan.preferences.destinationCoordinates,
@@ -529,6 +532,7 @@ export function createJourneyRepository(models) {
       if (journey.orderedStops?.length) return { error: 'NOT_EMPTY' };
 
       journey.selectedDate = plan.preferences.selectedDate;
+      journey.startTime = plan.preferences.startTime;
       journey.startLocation = plan.preferences.startLocation;
       journey.startCoordinates = plan.preferences.startCoordinates;
       journey.destinationCoordinates = plan.preferences.destinationCoordinates;

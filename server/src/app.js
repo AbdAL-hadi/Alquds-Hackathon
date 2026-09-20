@@ -12,8 +12,10 @@ import { createPlacesRouter } from './routes/places.js';
 import { createProfileRouter } from './routes/profile.js';
 import { createRoutesRouter } from './routes/routes.js';
 import { createOptionalAuthMiddleware } from './middleware/auth.js';
+import { createWeatherRouter } from './routes/weather.js';
+import { createWeatherService } from './services/weatherService.js';
 
-export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, clientOrigin = '', placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, guideRouteRepository = {}, guideSessionRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, productVisionService = null, fairPriceService = null, aiRecommendationService = null, adminApiToken = '' }) {
+export function createApp({ isDatabaseReady, authRepository = null, secureCookies = false, clientOrigin = '', placeRepository = {}, journeyRepository = {}, passportRepository = {}, feedRepository = {}, guideRouteRepository = {}, guideSessionRepository = {}, mediaStorage = null, adminRepository = {}, routeService = {}, heritageVisionService = null, productVisionService = null, fairPriceService = null, aiRecommendationService = null, weatherService = null, adminApiToken = '' }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -55,6 +57,7 @@ export function createApp({ isDatabaseReady, authRepository = null, secureCookie
   app.use('/api/vision', createVisionRouter({ productVisionService, fairPriceService }));
   app.use('/api/places', createPlacesRouter({ isDatabaseReady, placeRepository }));
   app.use('/api/routes', createRoutesRouter({ routeService }));
+  app.use('/api/weather', createWeatherRouter({ weatherService: weatherService || createWeatherService() }));
   app.use('/api/journeys', createJourneysRouter({ isDatabaseReady, journeyRepository, routeService, authEnabled: Boolean(authRepository), aiRecommendationService }));
   app.use('/api/passport', createPassportRouter({ isDatabaseReady, passportRepository, authEnabled: Boolean(authRepository) }));
   app.use('/api/admin', createAdminRouter({ isDatabaseReady, adminRepository, adminApiToken }));
@@ -77,4 +80,3 @@ export function createApp({ isDatabaseReady, authRepository = null, secureCookie
   });
   return app;
 }
-

@@ -41,6 +41,7 @@ export function normalizeJourneyPreferences(input = {}) {
   const pace = typeof input.pace === 'string' ? input.pace : 'balanced';
   const preferredLanguage = typeof input.preferredLanguage === 'string' ? input.preferredLanguage : 'ar';
   const selectedDate = input.selectedDate ? new Date(input.selectedDate) : null;
+  const startTime = input.startTime ?? null;
   const startLocation = typeof input.startLocation === 'string' ? input.startLocation.trim() : '';
   const startCoordinates = normalizeCoordinateObject(input.startCoordinates);
   const destinationCoordinates = normalizeCoordinateObject(input.destinationCoordinates);
@@ -51,6 +52,7 @@ export function normalizeJourneyPreferences(input = {}) {
     : null;
 
   if (!selectedDate || Number.isNaN(selectedDate.getTime())) errors.push({ field: 'selectedDate', message: 'selectedDate must be a valid date' });
+  if (startTime !== null && (typeof startTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime))) errors.push({ field: 'startTime', message: 'startTime must be HH:mm' });
   if (!startLocation) errors.push({ field: 'startLocation', message: 'startLocation is required' });
   if (!Number.isFinite(availableHours) || availableHours <= 0 || availableHours > 24) errors.push({ field: 'availableHours', message: 'availableHours must be greater than 0 and no more than 24' });
   if (!Number.isInteger(budgetMinor) || budgetMinor < 0) errors.push({ field: 'budget', message: 'budget must be a non-negative amount' });
@@ -67,6 +69,7 @@ export function normalizeJourneyPreferences(input = {}) {
     userId: input.userId || null,
     sessionId: input.sessionId || null,
     selectedDate,
+    startTime,
     startLocation,
     startCoordinates,
     destinationCoordinates,

@@ -412,6 +412,7 @@ export function createJourneySchema() {
     userId: nullableText,
     sessionId: nullableText,
     selectedDate: { type: Date, required: true },
+    startTime: { type: String, default: null, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
     startLocation: requiredText,
     startCoordinates: { type: pointSchema, default: null },
     destinationCoordinates: { type: pointSchema, default: null },
