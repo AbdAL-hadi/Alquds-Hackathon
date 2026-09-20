@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/three/
+node_modules/three-mesh-bvh/
+
+# Vite temporary cache
+client/node_modules/.vite/
+node_modules/@qudspath/client/node_modules/.vite/
+
+# Local Vite temp deps
+**/.vite/deps_temp_*/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+
+# Generated production build
+client/dist/
+
+# Mirrored workspace/junction output under root node_modules
+node_modules/@qudspath/client/dist/
+node_modules/@qudspath/client/public/
+node_modules/@qudspath/client/src/features/
+node_modules/@qudspath/client/test/jerusalem3d.test.js
