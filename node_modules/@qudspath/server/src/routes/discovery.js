@@ -1,14 +1,7 @@
 import express from 'express';
-import multer from 'multer';
-import path from 'node:path';
 import { HeritageVisionError, normalizeHeritageVisionResult } from '../services/heritageVisionService.js';
+import { createVisionImageUploadMiddleware, hasValidVisionImageSignature } from '../middleware/visionUpload.js';
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_TYPES = new Map([
-  ['image/jpeg', new Set(['.jpg', '.jpeg'])],
-  ['image/png', new Set(['.png'])],
-  ['image/webp', new Set(['.webp'])],
-]);
 const RATE_WINDOW_MS = 60_000;
 const DEFAULT_RATE_MAX = 10;
 
@@ -28,44 +21,6 @@ async function requireDatabase(isDatabaseReady, res) {
 
 function validObjectId(value) {
   return typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
-}
-
-function invalidUpload(code = 'INVALID_IMAGE_TYPE') {
-  const uploadError = new Error(code);
-  uploadError.code = code;
-  return uploadError;
-}
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_SIZE, files: 1, fields: 7, parts: 8 },
-  fileFilter: (_req, file, callback) => {
-    const extensions = ALLOWED_TYPES.get(file.mimetype);
-    const extension = path.extname(file.originalname || '').toLowerCase();
-    if (!extensions || !extensions.has(extension)) return callback(invalidUpload());
-    return callback(null, true);
-  },
-});
-
-function uploadMiddleware(req, res, next) {
-  upload.single('image')(req, res, uploadError => {
-    if (!uploadError) return next();
-    if (uploadError instanceof multer.MulterError && uploadError.code === 'LIMIT_FILE_SIZE') return error(res, 413, 'FILE_TOO_LARGE', 'Image must be 5 MB or smaller');
-    if (uploadError.code === 'LIMIT_FILE_COUNT' || uploadError.code === 'LIMIT_PART_COUNT') return error(res, 400, 'ONE_IMAGE_ONLY', 'Only one image is allowed');
-    if (uploadError.code === 'INVALID_IMAGE_TYPE') return error(res, 400, 'INVALID_IMAGE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
-    return error(res, 400, 'INVALID_UPLOAD', 'The image upload could not be processed');
-  });
-}
-
-function validImageSignature(file) {
-  const bytes = file?.buffer;
-  if (!bytes?.length) return false;
-  if (file.mimetype === 'image/jpeg') return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (file.mimetype === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  return file.mimetype === 'image/webp'
-    && bytes.length >= 12
-    && bytes.subarray(0, 4).toString('ascii') === 'RIFF'
-    && bytes.subarray(8, 12).toString('ascii') === 'WEBP';
 }
 
 function optionalObjectId(value) {
@@ -145,11 +100,12 @@ function sendVisionError(res, err) {
 
 export function createDiscoveryRouter({ isDatabaseReady, journeyRepository = {}, heritageVisionService = null, rateLimitMax = DEFAULT_RATE_MAX }) {
   const router = express.Router();
+  const uploadImage = createVisionImageUploadMiddleware({ fields: 7 });
 
-  router.post('/analyze', uploadMiddleware, rateLimiter({ max: rateLimitMax }), async (req, res, next) => {
+  router.post('/analyze', uploadImage, rateLimiter({ max: rateLimitMax }), async (req, res, next) => {
     if (!await requireDatabase(isDatabaseReady, res)) return;
     if (!req.file) return error(res, 400, 'IMAGE_REQUIRED', 'An image is required');
-    if (!validImageSignature(req.file)) return error(res, 400, 'INVALID_IMAGE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
+    if (!hasValidVisionImageSignature(req.file)) return error(res, 400, 'INVALID_IMAGE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
     const latitude = optionalCoordinate(req.body?.latitude, -90, 90);
     const longitude = optionalCoordinate(req.body?.longitude, -180, 180);
     if (latitude === undefined || longitude === undefined) return error(res, 400, 'INVALID_LOCATION', 'Invalid location coordinates');

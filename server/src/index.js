@@ -15,6 +15,8 @@ import { createProductVisionService } from './services/productVisionService.js';
 import { createFairPriceService } from './services/fairPriceService.js';
 import { createCloudinaryStorage } from './services/mediaStorage.js';
 import { createFeedRepository } from './repositories/feedRepository.js';
+import { createEventRepository } from './repositories/eventRepository.js';
+import { createCommunityRepository } from './repositories/communityRepository.js';
 
 let config;
 try { config = readConfig(); } catch (error) {
@@ -33,6 +35,8 @@ const app = createApp({
   guideSessionRepository: createGuideSessionRepository(database.models),
   passportRepository: createPassportRepository(database.models),
   feedRepository: createFeedRepository(database.models),
+  eventRepository: createEventRepository(database.models),
+  communityRepository: createCommunityRepository(database.models),
   mediaStorage: createCloudinaryStorage(config),
   adminRepository: createAdminRepository(database.models),
   routeService: createOrsService(config),

@@ -74,6 +74,8 @@ export default function ProfileScreen({
   onLogout,
   onUpdateProfile,
   onOpenJourney,
+  onOpenAdminEvents,
+  onOpenAdminCommunities,
 }) {
   const [authMode, setAuthMode] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -161,6 +163,8 @@ export default function ProfileScreen({
         <button type="button" className="profile-edit-button pressable" onClick={() => setEditing(true)}>{AR_EDIT}</button>
         <button type="button" className="profile-logout-button pressable" onClick={onLogout}>{AR_LOGOUT}</button>
       </header>
+
+      {user.role === 'admin' && <div className="profile-admin-actions"><button type="button" className="profile-admin-events-button pressable" onClick={onOpenAdminEvents}>إدارة الفعاليات</button><button type="button" className="profile-admin-events-button pressable" onClick={onOpenAdminCommunities}>إدارة المجتمعات والمرشدين</button></div>}
 
       {loading && <div className="profile-state" role="status">{AR_PROFILE_LOADING}</div>}
       {!loading && error && <div className="profile-error" role="alert"><span>{error || AR_PROFILE_ERROR}</span><button type="button" className="pressable" onClick={onRetry}>{AR_RETRY}</button></div>}

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { listEvents } from './eventsApi.js';
 
 const HERO_IMG = 'https://images.unsplash.com/photo-1565486514269-c07271f0a794?w=900&h=820&fit=crop&crop=center&auto=format';
 const ALLEY_IMG = 'https://images.unsplash.com/photo-1677750843869-12b7e2b31953?w=600&h=700&fit=crop&auto=format';
@@ -74,11 +75,13 @@ const places = [
   { placeId: 'dome-of-the-rock', slug: 'dome-of-the-rock', title: 'Dome of the Rock', subtitle: 'Al-Haram Al-Sharif', image: DOME_IMG, distance: '12 min', accessibilityStatus: 'unknown' },
 ];
 
-export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate }) {
+export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate, onOpenEvents, onOpenEvent }) {
   const [activeTheme, setActiveTheme] = useState(null);
   const [pendingJourney, setPendingJourney] = useState(null);
   const activeProgress = journeyProgress(currentJourney);
   const hasJourney = activeProgress.total > 0;
+  const [events, setEvents] = useState([]);
+  useEffect(() => { let active = true; listEvents({ date: 'upcoming', limit: 3 }).then(response => { if (active) setEvents(response.data || []); }).catch(() => {}); return () => { active = false; }; }, []);
 
   return (
     <section className="home-screen">
@@ -158,6 +161,8 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
         <SectionHeader title="Near you now" action="Map view" onClick={() => onNavigate('explore')} />
         {places.map((place) => <NearbyPlace key={place.placeId} place={place} onClick={onViewPlace} />)}
       </div>
+
+      {events.length > 0 && <section className="home-section home-events" dir="rtl" aria-labelledby="home-events-title"><SectionHeader title="فعاليات قريبة منك" action="عرض كل الفعاليات" onClick={onOpenEvents} /><div className="home-events-list">{events.map(event => <button type="button" key={event.id} className="home-event-card pressable" onClick={() => onOpenEvent?.(event.id)}><span>{event.coverImage && <img src={event.coverImage} alt="" loading="lazy" />}</span><strong>{event.titleAr}</strong><small>{new Intl.DateTimeFormat('ar', { day: 'numeric', month: 'short' }).format(new Date(event.startsAt))} · {event.locationName}</small></button>)}</div></section>}
 
       <footer className="home-footer">
         <svg width="100%" height="20" viewBox="0 0 335 20" preserveAspectRatio="none" fill="none" aria-hidden="true">

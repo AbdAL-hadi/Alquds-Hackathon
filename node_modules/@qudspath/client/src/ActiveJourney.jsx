@@ -3,6 +3,8 @@ import NearbyEssentialsSheet from './NearbyEssentialsSheet.jsx';
 import RouteMap from './components/RouteMap.jsx';
 import PlaceDetailsSheet from './components/PlaceDetailsSheet.jsx';
 import LandmarkScanner from './LandmarkScanner.jsx';
+import FairPriceScanner from './FairPriceScanner.jsx';
+import VisionChoiceSheet from './VisionChoiceSheet.jsx';
 import { distanceMeters, watchLocation } from './services/geolocation.js';
 import { getWalkingDirections } from './services/routesApi.js';
 import { localizedValue } from './services/text.js';
@@ -26,6 +28,7 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMode, setScannerMode] = useState(null);
   const [minutes, setMinutes] = useState(45);
   const [currentPosition, setCurrentPosition] = useState(null);
   const [locationError, setLocationError] = useState('');
@@ -211,7 +214,10 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
           <button
             type="button"
             className="discovery-button pressable"
-            onClick={() => setScannerOpen(true)}
+            onClick={() => {
+              setScannerMode(null);
+              setScannerOpen(true);
+            }}
           >
             <VisionIcon />
             <span>Discover Jerusalem</span>
@@ -308,12 +314,30 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
         <NearbyEssentialsSheet onClose={() => setNearbyOpen(false)} onAddStop={() => setNearbyOpen(false)} />
       )}
       <LandmarkScanner
-        open={scannerOpen}
+        open={scannerOpen && scannerMode === 'heritage'}
         journey={journey}
         currentStop={nextStop}
         position={currentPosition}
         preferredLanguage={journey?.preferredLanguage || 'en'}
+        onClose={() => {
+          setScannerMode(null);
+          setScannerOpen(false);
+        }}
+      />
+      <VisionChoiceSheet
+        open={scannerOpen && !scannerMode}
+        onChooseHeritage={() => setScannerMode('heritage')}
+        onChooseFairPrice={() => setScannerMode('fair-price')}
         onClose={() => setScannerOpen(false)}
+      />
+      <FairPriceScanner
+        open={scannerOpen && scannerMode === 'fair-price'}
+        preferredLanguage={journey?.preferredLanguage || 'en'}
+        onBack={() => setScannerMode(null)}
+        onClose={() => {
+          setScannerMode(null);
+          setScannerOpen(false);
+        }}
       />
       {selectedPlace && (
         <PlaceDetailsSheet

@@ -24,6 +24,9 @@ import GuideRouteEditor from './GuideRouteEditor.jsx';
 import QudsStates from './QudsStates.jsx';
 import FeedScreen from './FeedScreen.jsx';
 import MapScreen from './MapScreen.jsx';
+import EventsScreen from './EventsScreen.jsx';
+import AdminEventsScreen from './AdminEventsScreen.jsx';
+import AdminCommunitiesScreen from './AdminCommunitiesScreen.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
 import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, rebuildJourney, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
@@ -33,7 +36,10 @@ import 'leaflet/dist/leaflet.css';
 import './styles.css';
 
 function App() {
-  const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : 'home');
+  const initialPath = window.location.pathname;
+  const initialEventId = initialPath.match(/^\/events\/([a-f\d]{24})$/i)?.[1] || null;
+  const [view, setView] = useState(() => window.location.hash === '#states' ? 'states' : initialPath === '/events' || initialEventId ? (initialEventId ? 'event-detail' : 'events') : initialPath === '/admin/events' ? 'admin-events' : initialPath === '/admin/communities' ? 'admin-communities' : 'home');
+  const [selectedEventId, setSelectedEventId] = useState(initialEventId);
   const [placeBackView, setPlaceBackView] = useState('explore');
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
   const [selectedPlacePreview, setSelectedPlacePreview] = useState(null);
@@ -61,6 +67,17 @@ function App() {
   const [profileStatus, setProfileStatus] = useState('idle');
   const [profileError, setProfileError] = useState('');
   const restoreStarted = useRef(false);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname;
+      const eventId = path.match(/^\/events\/([a-f\d]{24})$/i)?.[1] || null;
+      setSelectedEventId(eventId);
+      setView(eventId ? 'event-detail' : path === '/events' ? 'events' : path === '/admin/events' ? 'admin-events' : path === '/admin/communities' ? 'admin-communities' : 'home');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const loadProfile = async () => {
     setProfileStatus('loading');
@@ -206,6 +223,22 @@ function App() {
   const goHome = () => {
     window.history.replaceState(null, '', window.location.pathname);
     setView('home');
+  };
+  const openEvents = (eventId = null) => {
+    const path = eventId ? `/events/${encodeURIComponent(eventId)}` : '/events';
+    window.history.pushState({}, '', path);
+    setSelectedEventId(eventId ? String(eventId) : null);
+    setView(eventId ? 'event-detail' : 'events');
+  };
+  const openAdminEvents = () => {
+    if (currentUser?.role !== 'admin') return;
+    window.history.pushState({}, '', '/admin/events');
+    setView('admin-events');
+  };
+  const openAdminCommunities = () => {
+    if (currentUser?.role !== 'admin') return;
+    window.history.pushState({}, '', '/admin/communities');
+    setView('admin-communities');
   };
   const openPlaceDetail = (placeOrId, backView = 'explore', preview = null) => {
     const place = placeOrId && typeof placeOrId === 'object' ? placeOrId : preview;
@@ -711,8 +744,24 @@ function App() {
         onLogout={handleLogout}
         onUpdateProfile={handleProfileUpdate}
         onOpenJourney={openOwnedJourney}
+        onOpenAdminEvents={openAdminEvents}
+        onOpenAdminCommunities={openAdminCommunities}
       />
     );
+  }
+
+  if (view === 'events' || view === 'event-detail') {
+    return renderShell(<EventsScreen eventId={selectedEventId} currentUser={currentUser} onOpenEvent={openEvents} onBack={() => openEvents()} onRequireAuth={() => setView('profile')} />);
+  }
+
+  if (view === 'admin-events') {
+    if (currentUser?.role !== 'admin') return renderShell(<ProfileScreen currentUser={currentUser} profile={profile} onAuthenticated={handleAuthenticated} onLogout={handleLogout} onOpenAdminEvents={openAdminEvents} onOpenAdminCommunities={openAdminCommunities} />);
+    return renderShell(<AdminEventsScreen onBack={() => { window.history.pushState({}, '', '/profile'); setView('profile'); }} />);
+  }
+
+  if (view === 'admin-communities') {
+    if (currentUser?.role !== 'admin') return renderShell(<ProfileScreen currentUser={currentUser} profile={profile} onAuthenticated={handleAuthenticated} onLogout={handleLogout} onOpenAdminEvents={openAdminEvents} onOpenAdminCommunities={openAdminCommunities} />);
+    return renderShell(<AdminCommunitiesScreen onBack={() => { window.history.pushState({}, '', '/profile'); setView('profile'); }} />);
   }
 
   if (view === 'feed') {
@@ -810,6 +859,8 @@ function App() {
       onViewPlace={(placeId, preview) => openPlaceDetail(placeId, 'home', preview)}
       onExploreTheme={(filter) => openFeedExplore(filter)}
       onOpenJourneyTemplate={openCuratedJourney}
+      onOpenEvents={() => openEvents()}
+      onOpenEvent={openEvents}
     />
   );
 }

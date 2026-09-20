@@ -18,6 +18,8 @@
     "test": "npm run test -w server && npm run test -w client",
     "test:integration": "node --test --test-concurrency=1 server/integration/*.test.js",
     "db:seed": "npm run db:seed -w server",
+    "seed:demo": "npm run db:seed:demo -w server",
+    "admin:create": "npm run admin:create -w server",
     "db:temporary": "node scripts/temporary-mongo.js"
   },
   "devDependencies": {

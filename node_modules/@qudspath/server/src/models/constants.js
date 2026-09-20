@@ -14,3 +14,6 @@ export const JOURNEY_STATUSES = ['planned', 'active', 'completed', 'archived'];
 export const PASSPORT_STAMP_TYPES = ['place_visit', 'journey_completed', 'culture', 'history', 'food', 'market', 'accessibility', 'walking'];
 export const LOCAL_IMPACT_CATEGORIES = ['food', 'crafts', 'market', 'culture', 'heritage'];
 export const DEMO_DATASET_VERSION = 'demo-v1';
+export const EVENT_CATEGORIES = ['cultural', 'religious', 'historical', 'food', 'workshop', 'festival', 'walking-tour', 'other'];
+export const EVENT_STATUSES = ['draft', 'published', 'cancelled', 'archived'];
+export const COMMUNITY_CATEGORIES = ['heritage-history', 'arts-crafts', 'food', 'families-children', 'youth-students', 'religious-paths', 'nature-adventures', 'other'];

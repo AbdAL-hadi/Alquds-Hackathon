@@ -4,6 +4,8 @@ import { seedDemoData } from '../services/seedDemoData.js';
 import { seedRealData } from '../services/seedRealData.js';
 import { seedHomeData } from '../services/seedHomeData.js';
 import { seedHospitalityData } from '../services/seedHospitalityData.js';
+import { seedEventsData } from '../services/seedEventsData.js';
+import { seedCommunityGuidesData } from '../services/seedCommunityGuidesData.js';
 
 function seedChangeSummary(results) {
   return results.reduce((summary, result) => {
@@ -24,10 +26,14 @@ try {
   const real = await seedRealData(database.models);
   const home = await seedHomeData(database.models);
   const hospitality = await seedHospitalityData(database.models);
+  const communities = await seedCommunityGuidesData(database.models);
+  const events = await seedEventsData(database.models);
   console.info(`Demo seed ${demo.datasetVersion} ready: ${JSON.stringify(demo.counts)}`);
   console.info(`Real seed ${real.datasetVersion} ready: ${JSON.stringify(real.counts)} ${JSON.stringify(real.changes?.places || {})} origin=${real.origin || 'unknown'}`);
   console.info(`Home catalog seed ${home.datasetVersion} ready: ${JSON.stringify(home.counts)}`);
   console.info(`Hospitality seed ${hospitality.datasetVersion} ready: ${JSON.stringify(hospitality.counts)} ${JSON.stringify(hospitality.changes?.places || {})}`);
+  console.info(`Events seed ready: ${JSON.stringify(events.data)}`);
+  console.info(`Community guides seed ready: ${JSON.stringify(communities.data)}`);
   const total = await database.models.Place.countDocuments({});
   const changes = seedChangeSummary([demo, real, home, hospitality]);
   console.info(`Seed summary: inserted=${changes.inserted} updated=${changes.updated} skipped=${changes.skipped} duplicatesPrevented=${changes.duplicatesPrevented} total=${total}`);

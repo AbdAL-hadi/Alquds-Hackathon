@@ -4,7 +4,10 @@ import {
   AVAILABILITY_STATUSES,
   CONTENT_LANGUAGES,
   CONTENT_TYPES,
+  COMMUNITY_CATEGORIES,
   DATA_MODES,
+  EVENT_CATEGORIES,
+  EVENT_STATUSES,
   JOURNEY_PACES,
   JOURNEY_STATUSES,
   LOCAL_IMPACT_CATEGORIES,
@@ -185,6 +188,92 @@ export function createUserSessionSchema() {
     expiresAt: { type: Date, required: true },
   }, { timestamps: true });
   schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  return schema;
+}
+
+export function createEventSchema() {
+  const schema = new Schema({
+    seedKey: { type: String, trim: true, unique: true, sparse: true, select: false },
+    titleAr: { ...requiredText, maxlength: 160 },
+    titleEn: { type: String, trim: true, default: null, maxlength: 160 },
+    descriptionAr: { ...requiredText, maxlength: 4000 },
+    category: { type: String, required: true, enum: EVENT_CATEGORIES },
+    coverImage: { type: String, trim: true, default: null, maxlength: 2048 },
+    locationName: { ...requiredText, maxlength: 160 },
+    address: { ...requiredText, maxlength: 300 },
+    latitude: { type: Number, required: true, min: -90, max: 90 },
+    longitude: { type: Number, required: true, min: -180, max: 180 },
+    startsAt: { type: Date, required: true },
+    endsAt: { type: Date, required: true },
+    organizerName: { ...requiredText, maxlength: 160 },
+    organizerContact: { type: String, trim: true, default: null, maxlength: 300 },
+    ticketUrl: { type: String, trim: true, default: null, maxlength: 2048 },
+    price: { type: Number, default: null, min: 0 },
+    capacity: { type: Number, default: null, min: 1, validate: { validator: value => value === null || Number.isInteger(value), message: 'capacity must be an integer or null' } },
+    status: { type: String, required: true, enum: EVENT_STATUSES, default: 'draft' },
+    communityId: { type: Schema.Types.ObjectId, ref: 'Community', default: null, index: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  }, { timestamps: true });
+  schema.pre('validate', function validateTime() {
+    if (this.startsAt && this.endsAt && this.endsAt <= this.startsAt) this.invalidate('endsAt', 'Event endsAt must be after startsAt');
+  });
+  schema.index({ status: 1, startsAt: 1 });
+  schema.index({ category: 1, status: 1, startsAt: 1 });
+  schema.index({ communityId: 1, status: 1, startsAt: 1 });
+  schema.index({ latitude: 1, longitude: 1 });
+  return schema;
+}
+
+export function createEventAttendanceSchema() {
+  const schema = new Schema({
+    eventId: { type: Schema.Types.ObjectId, ref: 'Event', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  }, { timestamps: true });
+  schema.index({ eventId: 1, userId: 1 }, { unique: true });
+  schema.index({ userId: 1, createdAt: -1 });
+  return schema;
+}
+
+export function createCommunitySchema() {
+  const schema = new Schema({
+    nameAr: { ...requiredText, maxlength: 160 },
+    nameEn: { type: String, trim: true, default: null, maxlength: 160 },
+    slug: { ...requiredText, lowercase: true, unique: true, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+    descriptionAr: { ...requiredText, maxlength: 4000 },
+    descriptionEn: { type: String, trim: true, default: null, maxlength: 4000 },
+    category: { type: String, required: true, enum: COMMUNITY_CATEGORIES },
+    coverImage: { type: String, trim: true, default: null, maxlength: 2048 },
+    locationName: { ...requiredText, maxlength: 160 },
+    latitude: { type: Number, default: null, min: -90, max: 90 },
+    longitude: { type: Number, default: null, min: -180, max: 180 },
+    primaryGuideId: { type: Schema.Types.ObjectId, ref: 'CommunityGuide', default: null },
+    isActive: { type: Boolean, required: true, default: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  }, { timestamps: true });
+  schema.index({ isActive: 1, category: 1, nameAr: 1 });
+  schema.index({ latitude: 1, longitude: 1 });
+  return schema;
+}
+
+export function createCommunityGuideSchema() {
+  const schema = new Schema({
+    nameAr: { ...requiredText, maxlength: 160 },
+    nameEn: { type: String, trim: true, default: null, maxlength: 160 },
+    bioAr: { ...requiredText, maxlength: 4000 },
+    bioEn: { type: String, trim: true, default: null, maxlength: 4000 },
+    profileImage: { type: String, trim: true, default: null, maxlength: 2048 },
+    languages: { type: [String], default: [] },
+    expertise: { type: [String], default: [] },
+    communityId: { type: Schema.Types.ObjectId, ref: 'Community', required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    contactPhone: { type: String, trim: true, default: null, maxlength: 80 },
+    contactEmail: { type: String, trim: true, lowercase: true, default: null, maxlength: 254 },
+    socialLinks: { type: Schema.Types.Mixed, default: null },
+    isVerified: { type: Boolean, required: true, default: false },
+    isActive: { type: Boolean, required: true, default: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  }, { timestamps: true });
+  schema.index({ communityId: 1, isActive: 1 });
   return schema;
 }
 
