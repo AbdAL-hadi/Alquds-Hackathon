@@ -1,23 +1,35 @@
 # Dependencies
-node_modules/three/
-node_modules/three-mesh-bvh/
+node_modules/
 
-# Vite temporary cache
-client/node_modules/.vite/
-node_modules/@qudspath/client/node_modules/.vite/
 
-# Local Vite temp deps
+
+# Build output
+dist/
+client/dist/
+server/dist/
+
+# Tests / coverage
+coverage/
+test-results/
+
+# Temporary files
+.mongo-temp/
+.chrome-phase14-qa/
+
+# Vite
+**/.vite/
 **/.vite/deps_temp_*/
 
-# OS / editor junk
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
 .DS_Store
 Thumbs.db
 
-# Generated production build
-client/dist/
-
-# Mirrored workspace/junction output under root node_modules
-node_modules/@qudspath/client/dist/
-node_modules/@qudspath/client/public/
-node_modules/@qudspath/client/src/features/
-node_modules/@qudspath/client/test/jerusalem3d.test.js
+# IDE
+.vscode/
+.idea/
