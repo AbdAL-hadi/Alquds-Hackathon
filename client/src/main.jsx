@@ -567,7 +567,7 @@ function App() {
 
   if (view === 'tour3d') {
     return (
-      <main className="app-shell" data-app-shell aria-label="QudsPath">
+      <main className={`app-shell${jerusalemImmersive ? ' app-shell--jerusalem-immersive' : ''}`} data-app-shell aria-label="QudsPath">
         <div className="screen-scroll">
           <Suspense fallback={<div className="auth-restore-state" role="status">Preparing 3D Tour...</div>}>
             <Jerusalem3D onImmersiveChange={setJerusalemImmersive} />

@@ -163,6 +163,12 @@ export default function Jerusalem3DExperience({ onExit }) {
             <div ref={knobRef} className="jerusalem3d__joystick-knob" aria-hidden="true" />
           </div>
         </div>
+        {touchMode && ready && (
+          <div className="jerusalem3d__orientation-hint" role="status">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.5" y="2.5" width="9" height="15" rx="1.8" /><path d="M2.5 7.5A8 8 0 0 0 5 15M17.5 12.5A8 8 0 0 0 15 5" /></svg>
+            <span>Rotate your phone for the best 3D experience</span>
+          </div>
+        )}
       </div>
 
       {!touchMode && ready && needsDesktopStart && (

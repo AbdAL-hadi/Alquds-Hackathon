@@ -52,9 +52,15 @@ test('3D Tour is wired into app navigation and immersive nav visibility', async 
   assert.match(bottomNav, /\['tour3d', '3D Tour', Tour3DIcon\]/);
   assert.match(main, /view === 'tour3d'/);
   assert.match(main, /!jerusalemImmersive && <BottomNav/);
+  assert.match(main, /app-shell--jerusalem-immersive/);
   assert.match(feature, /Jerusalem3DLanding/);
   assert.match(feature, /Jerusalem3DExperience/);
   assert.match(css, /\.jerusalem3d--immersive/);
+  assert.match(css, /\.jerusalem3d--immersive\s*\{[^}]*width:\s*min\(900px,\s*90vw,\s*142\.222vh\)[^}]*aspect-ratio:\s*16\s*\/\s*9/s);
+  assert.match(css, /max-width:\s*699px[^}]+orientation:\s*portrait[\s\S]*?\.jerusalem3d--immersive\s*\{[^}]*aspect-ratio:\s*4\s*\/\s*5/s);
+  assert.match(css, /\.jerusalem3d__orientation-hint/);
+  assert.match(css, /\.app-shell--jerusalem-immersive\s*\{[^}]*background:\s*var\(--color-green-deep\)/s);
+  assert.match(css, /orientation:\s*landscape[\s\S]*?\.jerusalem3d--immersive\s*\{[^}]*safe-area-inset-top[^}]*safe-area-inset-right[^}]*safe-area-inset-bottom[^}]*safe-area-inset-left[^}]*width:\s*auto[^}]*height:\s*auto/s);
   assert.doesNotMatch(css, /(^|\n)\s*(body|html|canvas|button|h1|p)\s*\{/);
 });
 
@@ -109,6 +115,7 @@ test('touch joystick and look retain independent pointer IDs', () => {
 
 test('Three.js scene owns explicit mount and unmount cleanup', async () => {
   const scene = await readFile(new URL('../src/features/jerusalem3d/three/JerusalemScene.js', import.meta.url), 'utf8');
+  assert.match(scene, /new THREE\.PerspectiveCamera\(70,/);
   for (const required of [
     'cancelAnimationFrame(frameId)',
     "removeEventListener('resize', resize)",

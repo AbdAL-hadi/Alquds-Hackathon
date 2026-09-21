@@ -117,7 +117,7 @@ export function createJerusalemScene({
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fa3ad);
   scene.fog = new THREE.FogExp2(0x9ca9aa, 0.0065);
-  const camera = new THREE.PerspectiveCamera(67, 1, 0.08, 350);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 350);
   const desktopInput = new DesktopInput(window);
   const touchMode = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const touchInput = new TouchInput({ viewElement: canvas, joystickElement, knobElement });
