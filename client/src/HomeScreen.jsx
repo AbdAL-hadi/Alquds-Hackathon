@@ -135,6 +135,15 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
         <span className="active-journey__link">{hasJourney ? 'Continue' : 'Plan'} <span aria-hidden="true">›</span></span>
       </button>
 
+      <button type="button" className="story-entry pressable" onClick={() => onNavigate('video-library')} aria-label="Open Jerusalem Stories">
+        <span className="story-entry__icon" aria-hidden="true"><StoriesIcon /></span>
+        <span className="story-entry__copy">
+          <strong>Stories of Jerusalem</strong>
+          <small>Watch cultural videos before your next stop</small>
+        </span>
+        <span className="story-entry__link">Watch <span aria-hidden="true">&rsaquo;</span></span>
+      </button>
+
       <div className="home-section">
         <p className="type-label">Browse by theme</p>
         <div className="theme-list" aria-label="Browse by theme">
@@ -201,6 +210,10 @@ function PlanStayIcon() {
 
 function SingleJourneyIcon() {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 19c3-7 5-11 10-14" /><path d="M12 5h3v3" /><circle cx="5" cy="19" r="2" /><circle cx="17" cy="5" r="2" /></svg>;
+}
+
+function StoriesIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h12a2 2 0 012 2v8a2 2 0 01-2 2H4z" /><path d="M18 10l4-2v8l-4-2" /><path d="M8 10l4 2-4 2z" /></svg>;
 }
 
 function journeyProgress(journey) {

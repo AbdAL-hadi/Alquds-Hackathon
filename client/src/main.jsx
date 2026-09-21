@@ -28,6 +28,8 @@ import MapScreen from './MapScreen.jsx';
 import EventsScreen from './EventsScreen.jsx';
 import AdminEventsScreen from './AdminEventsScreen.jsx';
 import AdminCommunitiesScreen from './AdminCommunitiesScreen.jsx';
+import VideoLibrary from './VideoLibrary.jsx';
+import VideoDetail from './VideoDetail.jsx';
 import { getCurrentUser, logoutUser } from './authApi.js';
 import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourneys, markStopVisited, rebuildJourney, saveJourney, skipStop, startJourney } from './journeyApi.js';
 import { getProfile, updateProfile } from './profileApi.js';
@@ -47,6 +49,8 @@ function App() {
   const [placeBackView, setPlaceBackView] = useState('explore');
   const [selectedPlaceId, setSelectedPlaceId] = useState(null);
   const [selectedPlacePreview, setSelectedPlacePreview] = useState(null);
+  const [selectedVideoId, setSelectedVideoId] = useState(null);
+  const [videoBackView, setVideoBackView] = useState('video-library');
   const [feedInitialMode, setFeedInitialMode] = useState('feed');
   const [exploreFilter, setExploreFilter] = useState('All');
   const [builderData, setBuilderData] = useState({});
@@ -267,6 +271,13 @@ function App() {
     setSelectedPlacePreview(place);
     setPlaceBackView(backView);
     setView('place-detail');
+  };
+  const openVideoDetail = (videoOrId, backView = 'video-library') => {
+    const id = typeof videoOrId === 'string' ? videoOrId : videoOrId?.id;
+    if (!id) return;
+    setSelectedVideoId(id);
+    setVideoBackView(backView);
+    setView('video-detail');
   };
   const closePlaceDetail = () => {
     setSelectedPlaceId(null);
@@ -817,6 +828,14 @@ function App() {
     return renderShell(<EventsScreen eventId={selectedEventId} currentUser={currentUser} onOpenEvent={openEvents} onBack={() => openEvents()} onRequireAuth={() => setView('profile')} />);
   }
 
+  if (view === 'video-library') {
+    return renderShell(<VideoLibrary onBack={goHome} onOpenVideo={(video) => openVideoDetail(video, 'video-library')} />);
+  }
+
+  if (view === 'video-detail') {
+    return renderShell(<VideoDetail videoId={selectedVideoId} onBack={() => setView(videoBackView)} onOpenPlace={(slug) => openPlaceDetail(slug, 'video-detail')} />);
+  }
+
   if (view === 'admin-events') {
     if (currentUser?.role !== 'admin') return renderShell(<ProfileScreen currentUser={currentUser} profile={profile} onAuthenticated={handleAuthenticated} onLogout={handleLogout} onOpenAdminEvents={openAdminEvents} onOpenAdminCommunities={openAdminCommunities} />);
     return renderShell(<AdminEventsScreen onBack={() => { window.history.pushState({}, '', '/profile'); setView('profile'); }} />);
@@ -892,8 +911,10 @@ function App() {
         key={selectedPlaceId || 'missing-place'}
         placeId={selectedPlaceId}
         initialPlace={selectedPlacePreview}
+        preferredLanguage={currentUser?.preferredLanguage}
         onBack={closePlaceDetail}
         onAddToJourney={addPlaceToJourney}
+        onOpenVideo={(video) => openVideoDetail(video, 'place-detail')}
         onNavigate={(place) => {
           const target = currentJourney?.orderedStops?.find(stop => (
             String(stop.placeId) === String(place?.id) || stop.slug === place?.slug

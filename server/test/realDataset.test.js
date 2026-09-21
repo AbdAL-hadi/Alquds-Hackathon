@@ -30,6 +30,14 @@ test('real-v1 preserves its five core places and expands the curated Jerusalem c
   }
   const sourceKeys = new Set(realSources.map(source => source.key));
   for (const place of realPlaces) for (const key of place.sourceKeys) assert(sourceKeys.has(key));
+  const audioPlaces = new Map(realPlaces.filter(place => place.audioGuide?.audioUrl).map(place => [place.slug, place.audioGuide.audioUrl]));
+  assert.deepEqual([...audioPlaces.keys()].sort(), [
+    'church-of-the-holy-sepulchre',
+    'damascus-gate-bab-al-amud',
+    'souq-al-qattanin-cotton-merchants-market',
+    'via-dolorosa-jerusalem',
+  ]);
+  for (const audioUrl of audioPlaces.values()) assert.match(audioUrl, /^\/audio\/.+\.mp3$/);
 });
 
 test('real-v1 planner draws different journeys for different selected preferences', () => {
@@ -84,6 +92,7 @@ test('home catalog has independent sourced records for the requested nearby plac
     assert(place.imageUrl);
   }
   assert.notEqual(places.get('mahane-yehuda-market').description.en, places.get('dome-of-the-rock').description.en);
+  assert.equal(places.get('dome-of-the-rock').audioGuide.audioUrl, '/audio/dome-of-the-rock.mp3');
   const allCurated = [...realPlaces, ...homePlaces];
   assert.equal(new Set(allCurated.map(place => place.slug)).size, 15);
   for (const slug of ['jaffa-gate', 'herods-gate-bab-az-zahra', 'lions-gate-bab-al-asbat', 'western-wall', 'muristan', 'jerusalem-cardo', 'tower-of-david', 'mount-of-olives-viewpoint']) {

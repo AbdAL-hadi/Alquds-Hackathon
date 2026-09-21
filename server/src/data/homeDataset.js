@@ -46,7 +46,7 @@ export const homePlaces = Object.freeze([
     routeOrder: null,
     sourceKeys: ['qudspath-home-mahane-v1'],
     imageUrl: 'https://images.unsplash.com/photo-1506972905718-359e73c4c49a?w=900&h=680&fit=crop&auto=format',
-    audioGuide: { title: 'Mahane Yehuda market soundscape', durationSeconds: 82 },
+    audioGuide: null,
   },
   {
     slug: 'dome-of-the-rock',
@@ -67,7 +67,7 @@ export const homePlaces = Object.freeze([
     routeOrder: null,
     sourceKeys: ['qudspath-home-dome-v1'],
     imageUrl: 'https://images.unsplash.com/photo-1529079875474-0a66a1f176d0?w=900&h=680&fit=crop&auto=format',
-    audioGuide: { title: 'Dome of the Rock architectural guide', durationSeconds: 96 },
+    audioGuide: { title: 'Dome of the Rock architectural guide', audioUrl: '/audio/dome-of-the-rock.mp3', language: null },
   },
 ].map(place => Object.freeze({
   ...place,

@@ -106,6 +106,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 15,
     routeOrder: 1,
     sourceKeys: [osm, unesco],
+    audioGuide: { title: 'Damascus Gate / Bab al-Amud audio guide', audioUrl: '/audio/damascus-gate-bab-al-amud.mp3', language: null },
   },
   {
     slug: 'souq-al-qattanin-cotton-merchants-market',
@@ -124,6 +125,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 20,
     routeOrder: 2,
     sourceKeys: [osm, visitPalestine, unesco],
+    audioGuide: { title: 'Souq al-Qattanin audio guide', audioUrl: '/audio/souq-al-qattanin-cotton-merchants-market.mp3', language: null },
   },
   {
     slug: 'al-aqsa-mosque-al-haram-al-sharif',
@@ -161,7 +163,7 @@ export const realPlaces = Object.freeze([
     routeOrder: 4,
     sourceKeys: [osm, unesco, visitPalestine],
     imageUrl: 'https://images.unsplash.com/photo-1677750844105-446e04b84dad?w=900&h=680&fit=crop&auto=format',
-    audioGuide: { title: 'Via Dolorosa walking guide', durationSeconds: 78 },
+    audioGuide: { title: 'Via Dolorosa walking guide', audioUrl: '/audio/via-dolorosa-jerusalem.mp3', language: null },
   },
   {
     slug: 'church-of-the-holy-sepulchre',
@@ -180,6 +182,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 25,
     routeOrder: 5,
     sourceKeys: [osm, unesco, custodia],
+    audioGuide: { title: 'Church of the Holy Sepulchre audio guide', audioUrl: '/audio/church-of-the-holy-sepulchre.mp3', language: null },
   },
   {
     slug: 'jaffa-gate',

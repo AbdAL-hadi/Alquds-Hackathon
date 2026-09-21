@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import RouteMap from './components/RouteMap.jsx';
+import { videosForPlace } from './data/videoLibrary.js';
 import { loadPlaceDetails } from './services/placeDetails.js';
 import { decodeLegacyUnicode, localizedValue } from './services/text.js';
 
@@ -9,11 +10,11 @@ const AR_EMPTY = '\u0644\u0627 \u062a\u062a\u0648\u0641\u0631 \u062a\u0641\u0627
 const AR_RETRY = '\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629';
 const DETAILS_NOT_AVAILABLE = 'Details not available yet.';
 
-export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJourney, onNavigate }) {
+export default function PlaceDetail({ placeId, initialPlace, preferredLanguage, onBack, onAddToJourney, onNavigate, onOpenVideo }) {
   const [request, setRequest] = useState(() => ({ status: placeId ? 'loading' : 'empty', place: null }));
   const [retryToken, setRetryToken] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [selectedAudioIndex, setSelectedAudioIndex] = useState(0);
   const [addState, setAddState] = useState('idle');
   const [addMessage, setAddMessage] = useState('');
   const [accessOpen, setAccessOpen] = useState(false);
@@ -46,7 +47,14 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
   const whyVisit = localizedValue(place?.localTip, 'ar') || shortDescription;
   const nearbyTime = initialPlace?.distance || initialPlace?.duration || '';
   const sources = Array.isArray(place?.sources) ? place.sources : [];
-  const audio = place?.audioGuide && typeof place.audioGuide === 'object' ? place.audioGuide : null;
+  const audioTracks = useMemo(() => normalizeAudioTracks(place?.audioGuide), [place?.audioGuide]);
+  const preferredAudioIndex = useMemo(() => {
+    if (!audioTracks.length || !preferredLanguage) return 0;
+    const index = audioTracks.findIndex(track => track.language === preferredLanguage);
+    return index >= 0 ? index : 0;
+  }, [audioTracks, preferredLanguage]);
+  const audio = audioTracks[selectedAudioIndex] || audioTracks[0] || null;
+  const relatedVideos = place?.slug ? videosForPlace(place.slug) : [];
   const isRestaurant = place?.placeType === 'restaurant';
   const isHotel = place?.placeType === 'hotel';
   const mapStop = useMemo(() => place ? [{
@@ -58,6 +66,10 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
     category: place.category,
     placeType: place.placeType,
   }] : [], [place]);
+
+  useEffect(() => {
+    setSelectedAudioIndex(preferredAudioIndex);
+  }, [place?.id, preferredAudioIndex]);
   const addToJourney = async () => {
     if (addState === 'saving' || addState === 'added' || addState === 'duplicate') return;
     if (addState === 'idle') {
@@ -138,13 +150,40 @@ export default function PlaceDetail({ placeId, initialPlace, onBack, onAddToJour
             )}
 
             {audio && (
-              <button type="button" className="place-audio pressable" onClick={() => setListening(value => !value)}>
-                <span>{listening ? <PauseIcon /> : <PlayIcon />}</span>
-                <div><strong>{listening ? 'Listening' : 'Listen'} · {decodeLegacyUnicode(audio.title || 'Audio guide')}</strong><i><b style={{ width: listening ? '48%' : '0%' }} /></i></div>
-                <em>{listening ? 'Playing' : formatAudioDuration(audio.durationSeconds)}</em>
-              </button>
+              <section className="place-audio" aria-label="Audio guide">
+                <div className="place-audio__heading">
+                  <span><AudioIcon /></span>
+                  <div>
+                    <strong>{decodeLegacyUnicode(audio.title || 'Audio guide')}</strong>
+                    <em>{audio.language ? audio.language.toUpperCase() : 'Audio guide'}</em>
+                  </div>
+                </div>
+                {audioTracks.length > 1 && (
+                  <label className="place-audio__selector">
+                    <span>Language</span>
+                    <select value={selectedAudioIndex} onChange={event => setSelectedAudioIndex(Number(event.target.value))}>
+                      {audioTracks.map((track, index) => (
+                        <option key={`${track.audioUrl}-${index}`} value={index}>{track.language ? track.language.toUpperCase() : `Track ${index + 1}`}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <audio controls preload="metadata" src={audio.audioUrl}>
+                  Your browser does not support audio playback.
+                </audio>
+              </section>
             )}
 
+            {relatedVideos.length > 0 && (
+              <Section label="Related story">
+                {relatedVideos.map(video => (
+                  <button key={video.id} type="button" className="place-related-video pressable" onClick={() => onOpenVideo?.(video)}>
+                    <span><VideoIcon /></span>
+                    <strong>{video.title}</strong>
+                  </button>
+                ))}
+              </Section>
+            )}
             <Section label="Accessibility">
               <button type="button" className="access-card pressable" onClick={() => setAccessOpen(value => !value)} aria-expanded={accessOpen}>
                 <p><strong>{place.stepFree === true ? 'Step-free' : place.stepFree === false ? 'Steps possible' : 'Unverified'}</strong><strong>{place.wheelchairFriendly === true ? 'Wheelchair friendly' : 'Check entrance'}</strong></p>
@@ -234,10 +273,20 @@ function formatOpeningHours(value) {
   return '';
 }
 
-function formatAudioDuration(seconds) {
-  const value = Number(seconds);
-  if (!Number.isFinite(value) || value < 1) return 'Audio guide';
-  return `${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}`;
+function normalizeAudioTracks(audioGuide) {
+  if (!audioGuide) return [];
+  const candidates = Array.isArray(audioGuide)
+    ? audioGuide
+    : Array.isArray(audioGuide.tracks)
+      ? audioGuide.tracks
+      : [audioGuide];
+  return candidates
+    .filter(track => track && typeof track === 'object' && typeof track.audioUrl === 'string' && track.audioUrl.trim())
+    .map(track => ({
+      audioUrl: track.audioUrl.trim(),
+      title: typeof track.title === 'string' ? track.title : 'Audio guide',
+      language: typeof track.language === 'string' && track.language.trim() ? track.language.trim().toLowerCase() : '',
+    }));
 }
 
 function BackIcon() {
@@ -248,12 +297,12 @@ function MetaIcon() {
   return <i aria-hidden="true" />;
 }
 
-function PlayIcon() {
-  return <svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" /></svg>;
+function AudioIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16 8a5 5 0 010 8" /></svg>;
 }
 
-function PauseIcon() {
-  return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>;
+function VideoIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h12a2 2 0 012 2v8a2 2 0 01-2 2H4z" /><path d="M18 10l4-2v8l-4-2" /></svg>;
 }
 
 function ChevronIcon({ open }) {
