@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import AccountAccessScreen from './AccountAccessScreen.jsx';
 import { createRoot } from 'react-dom/client';
 import BottomNav from './BottomNav.jsx';
@@ -35,6 +35,8 @@ import { GUEST_SESSION_ID } from './session.js';
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
 
+const Jerusalem3D = lazy(() => import('./features/jerusalem3d/Jerusalem3D.jsx'));
+
 function App() {
   const initialPath = window.location.pathname;
   const initialEventId = initialPath.match(/^\/events\/([a-f\d]{24})$/i)?.[1] || null;
@@ -66,6 +68,7 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [profileStatus, setProfileStatus] = useState('idle');
   const [profileError, setProfileError] = useState('');
+  const [jerusalemImmersive, setJerusalemImmersive] = useState(false);
   const restoreStarted = useRef(false);
 
   useEffect(() => {
@@ -199,6 +202,7 @@ function App() {
       openFeedExplore();
     }
     else if (tab === 'map') setView('map');
+    else if (tab === 'tour3d') setView('tour3d');
     else if (tab === 'profile') {
       setView('profile');
       if (currentUser) void loadProfile();
@@ -523,6 +527,7 @@ function App() {
   const navActive = (() => {
     if (view === 'feed') return 'feed';
     if (view === 'map') return 'map';
+    if (view === 'tour3d') return 'tour3d';
     if (view === 'profile' || view === 'passport') return 'profile';
     if (currentUser?.role === 'tour_guide' && (view === 'guide-dashboard' || view === 'guide-route-editor')) return 'guide';
     if (view.startsWith('builder') || ['generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
@@ -557,6 +562,19 @@ function App() {
           setView('builder-2');
         }}
       />
+    );
+  }
+
+  if (view === 'tour3d') {
+    return (
+      <main className="app-shell" data-app-shell aria-label="QudsPath">
+        <div className="screen-scroll">
+          <Suspense fallback={<div className="auth-restore-state" role="status">Preparing 3D Tour...</div>}>
+            <Jerusalem3D onImmersiveChange={setJerusalemImmersive} />
+          </Suspense>
+        </div>
+        {!jerusalemImmersive && <BottomNav active={navActive} onChange={goTab} currentUser={currentUser} />}
+      </main>
     );
   }
 

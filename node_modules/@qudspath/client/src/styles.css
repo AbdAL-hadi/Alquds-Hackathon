@@ -6504,6 +6504,19 @@ button:focus-visible {
   font-weight: 600;
 }
 
+@media (max-width: 390px) {
+  .bottom-nav--six .bottom-nav__item {
+    gap: 3px;
+    padding-inline: 2px;
+    font-size: 8.5px;
+  }
+
+  .bottom-nav--six .bottom-nav__item svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
 .bottom-nav__indicator {
   position: absolute;
   top: 0;
