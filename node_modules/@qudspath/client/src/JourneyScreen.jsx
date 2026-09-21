@@ -35,6 +35,9 @@ export default function JourneyScreen({
   onContinue,
   onCancelJourney,
   onPlanNew,
+  onPlanStay,
+  trip,
+  onOpenTrip,
   onRetry,
   onNavigateToPlace,
 }) {
@@ -80,6 +83,7 @@ export default function JourneyScreen({
             {AR_PLAN_FIRST}
             <span>{AR_PLAN_FIRST_EN}</span>
           </button>
+          <button type="button" className="overview-adjust pressable" onClick={onPlanStay}>Plan my full stay</button>
         </div>
       </section>
     );
@@ -94,12 +98,15 @@ export default function JourneyScreen({
       onContinue={onContinue}
       onCancelJourney={onCancelJourney}
       onPlanNew={onPlanNew}
+      onPlanStay={onPlanStay}
+      trip={trip}
+      onOpenTrip={onOpenTrip}
       onNavigateToPlace={onNavigateToPlace}
     />
   );
 }
 
-function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSelectJourney, onContinue, onCancelJourney, onPlanNew, onNavigateToPlace }) {
+function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSelectJourney, onContinue, onCancelJourney, onPlanNew, onPlanStay, trip, onOpenTrip, onNavigateToPlace }) {
   const stops = journey?.orderedStops || [];
   const progress = journey?.progress || { currentStopIndex: 0, visitedStops: [], skippedStops: [] };
   const [expanded, setExpanded] = useState(null);
@@ -156,6 +163,8 @@ function JourneyReadyState({ journey, visibleJourneys, cancelingJourneyId, onSel
             />
           ))}
         </div>
+        <button type="button" className="trip-list-cta pressable" onClick={onPlanStay}>Plan a complete Jerusalem stay</button>
+        {trip && <button type="button" className="trip-list-cta pressable" onClick={onOpenTrip}>View latest {trip.numberOfDays}-day trip</button>}
       </section>
 
       {journey && (
@@ -296,6 +305,7 @@ function JourneySummaryCard({ summary, selected, canceling, onSelect, onContinue
 
 function journeyTitle(journey) {
   if (!journey) return AR_JOURNEYS;
+  if (journey.journeyTitle) return journey.journeyTitle;
   if (journey.title) return journey.title;
   const firstStop = journey.orderedStops?.[0];
   if (firstStop?.name?.en) return `${firstStop.name.en} journey`;

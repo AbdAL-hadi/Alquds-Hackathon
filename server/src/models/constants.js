@@ -11,6 +11,7 @@ export const CONTENT_TYPES = ['factual', 'oral_history', 'generated_reconstructi
 export const CONTENT_LANGUAGES = ['ar', 'en'];
 export const JOURNEY_PACES = ['relaxed', 'balanced', 'intensive'];
 export const JOURNEY_STATUSES = ['planned', 'active', 'completed', 'archived'];
+export const TRIP_PLANNING_MODES = ['automatic', 'custom'];
 export const PASSPORT_STAMP_TYPES = ['place_visit', 'journey_completed', 'culture', 'history', 'food', 'market', 'accessibility', 'walking'];
 export const LOCAL_IMPACT_CATEGORIES = ['food', 'crafts', 'market', 'culture', 'heritage'];
 export const DEMO_DATASET_VERSION = 'demo-v1';

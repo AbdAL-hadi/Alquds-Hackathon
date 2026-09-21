@@ -76,19 +76,23 @@ function objectIdValues(values = []) {
 }
 
 async function claimGuestData(models, userId, sessionId) {
-  if (!sessionId || !userId) return { journeys: 0, passport: false };
-  const { Journey, Passport } = models;
+  if (!sessionId || !userId) return { journeys: 0, trips: 0, passport: false };
+  const { Journey, Trip, Passport } = models;
   const journeyResult = await Journey.updateMany(
     { sessionId, $or: [{ userId: null }, { userId: { $exists: false } }] },
     { $set: { userId }, $unset: { sessionId: 1 } },
   );
+  const tripResult = Trip ? await Trip.updateMany(
+    { sessionId, $or: [{ userId: null }, { userId: { $exists: false } }] },
+    { $set: { userId }, $unset: { sessionId: 1 } },
+  ) : { modifiedCount: 0 };
 
   const guestPassport = await Passport.findOne({
     identityKey: `session:${sessionId}`,
     sessionId,
     $or: [{ userId: null }, { userId: { $exists: false } }],
   });
-  if (!guestPassport) return { journeys: journeyResult.modifiedCount || 0, passport: false };
+  if (!guestPassport) return { journeys: journeyResult.modifiedCount || 0, trips: tripResult.modifiedCount || 0, passport: false };
 
   const userIdentityKey = `user:${userId}`;
   const userPassport = await Passport.findOne({ identityKey: userIdentityKey });
@@ -97,7 +101,7 @@ async function claimGuestData(models, userId, sessionId) {
     guestPassport.userId = userId;
     guestPassport.sessionId = null;
     await guestPassport.save();
-    return { journeys: journeyResult.modifiedCount || 0, passport: true };
+    return { journeys: journeyResult.modifiedCount || 0, trips: tripResult.modifiedCount || 0, passport: true };
   }
 
   const existingStampKeys = new Set((userPassport.stamps || []).map(stamp => stamp.key));
@@ -122,7 +126,7 @@ async function claimGuestData(models, userId, sessionId) {
   userPassport.completedJourneysCount = userPassport.completedJourneyIds.length;
   await userPassport.save();
   await guestPassport.deleteOne();
-  return { journeys: journeyResult.modifiedCount || 0, passport: true };
+  return { journeys: journeyResult.modifiedCount || 0, trips: tripResult.modifiedCount || 0, passport: true };
 }
 
 export function createAuthRepository(models) {

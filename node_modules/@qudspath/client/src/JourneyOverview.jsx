@@ -26,6 +26,10 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onRebuild, 
   const totalDuration = journey?.estimatedTotalDurationMinutes ? `${journey.estimatedTotalDurationMinutes} min` : (stops.length ? 'Estimated' : 'Not available');
   const recommendationSource = journey?.recommendationSource === 'ai' ? 'Personalized by AI' : 'Personalized by planner';
   const aiUnavailable = (journey?.recommendationWarnings || []).some(warning => /AI unavailable/i.test(warning));
+  const handleBack = () => {
+    if (onBack) onBack();
+    else window.history.back();
+  };
   const handleRebuild = async () => {
     setRebuildState('loading');
     setRebuildError('');
@@ -56,11 +60,14 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onRebuild, 
   }
   return (
     <section className="overview-screen" aria-labelledby="overview-title">
-      <div className="overview-map-wrap">
-        <button type="button" className="overview-back pressable" onClick={onBack}>
+      <header className="overview-topbar">
+        <button type="button" className="overview-topbar__back pressable" onClick={handleBack} aria-label="Go back">
           <BackIcon />
-          Routes
+          Back
         </button>
+        <span>{journey?.dayLabel || 'Journey details'}</span>
+      </header>
+      <div className="overview-map-wrap">
         <RouteMap
           geometry={journey?.geometry}
           fallbackGeometry={fallbackGeometry}
@@ -72,8 +79,8 @@ export default function JourneyOverview({ journey, onBack, onAdjust, onRebuild, 
           onExplorePlace={setSelectedPlace}
         />
         <article className="overview-title-card">
-          <p>Your route</p>
-          <h1 id="overview-title">{localizedValue(journey?.orderedStops?.[0]?.name, 'en') || 'Old City'}<br /><span>Circuit</span></h1>
+          <p>{journey?.dayLabel || 'Your route'}</p>
+          <h1 id="overview-title">{journey?.journeyTitle || localizedValue(journey?.orderedStops?.[0]?.name, 'en') || 'Old City Journey'}</h1>
           <div className="overview-inline-stats">
             <span><ClockIcon />{totalDuration}</span>
             <span><WalkIcon />{totalDistance}</span>

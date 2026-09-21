@@ -15,6 +15,7 @@ import {
   createSourceSchema,
   createUserSchema,
   createUserSessionSchema,
+  createTripSchema,
 } from './schemas.js';
 
 export function createModels(connection) {
@@ -32,6 +33,7 @@ export function createModels(connection) {
     GuideRoute: connection.models.GuideRoute || connection.model('GuideRoute', createGuideRouteSchema()),
     GuideSession: connection.models.GuideSession || connection.model('GuideSession', createGuideSessionSchema()),
     Journey: connection.models.Journey || connection.model('Journey', createJourneySchema()),
+    Trip: connection.models.Trip || connection.model('Trip', createTripSchema()),
     Passport: connection.models.Passport || connection.model('Passport', createPassportSchema()),
     User: connection.models.User || connection.model('User', createUserSchema()),
     UserSession: connection.models.UserSession || connection.model('UserSession', createUserSessionSchema()),

@@ -33,6 +33,16 @@ test('curated journeys open the saved journey overview while Build My Journey ke
   assert.match(main, /onStartBuilder=\{\(\) => startBuilder\(\)\}/);
 });
 
+test('Home presents full-stay and single-journey planning as structured option cards', () => {
+  assert.match(home, /className="home-plan-actions"/);
+  assert.match(home, /home-plan-option--primary/);
+  assert.match(home, /home-plan-option--secondary/);
+  assert.match(home, /<PlanStayIcon \/>/);
+  assert.match(home, /<SingleJourneyIcon \/>/);
+  assert.match(home, /Plan my full stay/);
+  assert.match(home, /Create a single journey/);
+});
+
 test('Explore place actions pass the exact stable place record', () => {
   assert.match(explore, /FEATURED_PLACE_SLUG/);
   assert.match(explore, /listPlaces/);

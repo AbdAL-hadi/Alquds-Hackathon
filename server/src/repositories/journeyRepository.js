@@ -93,11 +93,13 @@ function presentProgress(progress = {}) {
   };
 }
 
-function presentJourney(journey) {
+export function presentJourney(journey) {
   return {
     id: id(journey._id),
     userId: journey.userId,
     sessionId: journey.sessionId,
+    dayLabel: journey.dayLabel || null,
+    journeyTitle: journey.journeyTitle || null,
     selectedDate: journey.selectedDate,
     startLocation: journey.startLocation,
     startCoordinates: journey.startCoordinates || null,
@@ -187,6 +189,8 @@ function guideSummary(journey) {
   return {
     id: id(journey._id),
     title: journeyTitle(journey),
+    dayLabel: journey.dayLabel || null,
+    journeyTitle: journey.journeyTitle || null,
     status: journey.status,
     totalStops,
     visitedCount: progress.visitedStops.length,
@@ -223,6 +227,7 @@ function decorateStop(stop, { content, place, journey }) {
 }
 
 function journeyTitle(journey) {
+  if (journey.journeyTitle) return journey.journeyTitle;
   const firstStop = journey.orderedStops?.[0];
   if (firstStop?.name?.en) return `${firstStop.name.en} journey`;
   if (firstStop?.slug) return `${firstStop.slug} journey`;
@@ -267,6 +272,8 @@ export function presentJourneyPreview(plan) {
   return {
     userId: plan.preferences.userId,
     sessionId: plan.preferences.sessionId,
+    dayLabel: plan.dayLabel || null,
+    journeyTitle: plan.journeyTitle || null,
     selectedDate: plan.preferences.selectedDate,
     startLocation: plan.preferences.startLocation,
     startCoordinates: plan.preferences.startCoordinates,
@@ -482,6 +489,8 @@ export function createJourneyRepository(models) {
       const journey = await Journey.create({
         userId: plan.preferences.userId,
         sessionId: plan.preferences.sessionId,
+        dayLabel: plan.dayLabel || null,
+        journeyTitle: plan.journeyTitle || null,
         selectedDate: plan.preferences.selectedDate,
         startLocation: plan.preferences.startLocation,
         startCoordinates: plan.preferences.startCoordinates,

@@ -143,6 +143,30 @@ test('Journey validation rejects invalid preferences and accepts an estimated pl
     });
     await valid.validate();
     assert.equal(valid.estimatesAreApproximate, true);
+    assert.equal(valid.dayLabel, null);
+    assert.equal(valid.journeyTitle, null);
+  } finally {
+    await connection.close();
+  }
+});
+
+test('Trip validation requires identity and one referenced Journey per day', async () => {
+  const connection = mongoose.createConnection();
+  try {
+    const { Trip } = createModels(connection);
+    const base = {
+      sessionId: 'trip-guest', arrivalDate: new Date('2026-09-22T00:00:00.000Z'), numberOfDays: 2, nights: 1,
+      totalBudgetMinor: 180000, currency: 'ILS', planningMode: 'automatic', interests: ['history'], dailyPreferences: [],
+      availableHoursPerDay: 6, pace: 'balanced', startLocation: 'Damascus Gate', preferredLanguage: 'ar',
+      hotelRecommendation: null, restaurantRecommendations: [],
+      days: [1, 2].map(day => ({ day, date: new Date(`2026-09-${21 + day}T00:00:00.000Z`), theme: 'History', interests: ['history'], journeyId: new mongoose.Types.ObjectId() })),
+      budgetSummary: { totalBudgetMinor: 180000, estimatedAccommodationCostMinor: null, estimatedFoodCostMinor: null, estimatedAttractionCostMinor: 0, estimatedTripCostMinor: null, remainingBudgetMinor: null, hasUnknownCosts: true, unknownCostCategories: ['accommodation', 'food'] },
+      plannerSource: 'rules', warnings: [],
+    };
+    const valid = new Trip({ ...base, journeyIds: base.days.map(day => day.journeyId) });
+    await valid.validate();
+    const invalid = new Trip({ ...base, sessionId: null, days: base.days.slice(0, 1), journeyIds: [] });
+    await assert.rejects(invalid.validate(), error => error.name === 'ValidationError' && Boolean(error.errors.sessionId) && Boolean(error.errors.days));
   } finally {
     await connection.close();
   }

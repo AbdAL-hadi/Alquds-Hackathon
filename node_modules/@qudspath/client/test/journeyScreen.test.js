@@ -43,6 +43,10 @@ test('JourneyOverview sends real ordered stops and fallback geometry to Leaflet'
   assert.match(overviewSource, /handleRebuild/);
   assert.match(overviewSource, /Rebuild route/);
   assert.match(overviewSource, /\{stops\.length \? \(/);
+  assert.match(overviewSource, /className="overview-topbar"/);
+  assert.match(overviewSource, /onClick=\{handleBack\}/);
+  assert.match(overviewSource, /journey\?\.dayLabel/);
+  assert.match(overviewSource, /journey\?\.journeyTitle/);
 });
 
 test('JourneyScreen renders real journey summaries and blocks archived continuation', () => {

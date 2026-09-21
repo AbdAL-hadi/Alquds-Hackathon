@@ -18,6 +18,7 @@ import {
   PLACE_CATEGORIES,
   PLACE_INTERESTS,
   PLACE_TYPES,
+  TRIP_PLANNING_MODES,
 } from './constants.js';
 
 const { Schema } = mongoose;
@@ -500,6 +501,8 @@ export function createJourneySchema() {
   const schema = new Schema({
     userId: nullableText,
     sessionId: nullableText,
+    dayLabel: { type: String, trim: true, default: null, maxlength: 40 },
+    journeyTitle: { type: String, trim: true, default: null, maxlength: 160 },
     selectedDate: { type: Date, required: true },
     startLocation: requiredText,
     startCoordinates: { type: pointSchema, default: null },
@@ -553,5 +556,75 @@ export function createJourneySchema() {
   schema.index({ userId: 1, createdAt: -1 });
   schema.index({ sessionId: 1, createdAt: -1 });
 
+  return schema;
+}
+
+export function createTripSchema() {
+  const recommendationSchema = new Schema({
+    placeId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },
+    name: { type: localizedTextSchema, required: true },
+    location: { type: pointSchema, required: true },
+    costMinorEstimate: { type: Number, default: null, min: 0 },
+    costKnown: { type: Boolean, required: true, default: false },
+    averageDistanceMeters: { type: Number, default: null, min: 0 },
+    explanation: requiredText,
+  }, { _id: false });
+  const restaurantSchema = new Schema({
+    day: { type: Number, required: true, min: 1, max: 10 },
+    recommendation: { type: recommendationSchema, required: true },
+  }, { _id: false });
+  const daySchema = new Schema({
+    day: { type: Number, required: true, min: 1, max: 10 },
+    dayLabel: { type: String, trim: true, default: null, maxlength: 40 },
+    journeyTitle: { type: String, trim: true, default: null, maxlength: 160 },
+    date: { type: Date, required: true },
+    theme: requiredText,
+    interests: { type: [{ type: String, enum: PLACE_INTERESTS }], required: true },
+    journeyId: { type: Schema.Types.ObjectId, ref: 'Journey', required: true },
+  }, { _id: false });
+  const budgetSchema = new Schema({
+    totalBudgetMinor: { type: Number, required: true, min: 0 },
+    estimatedAccommodationCostMinor: { type: Number, default: null, min: 0 },
+    estimatedFoodCostMinor: { type: Number, default: null, min: 0 },
+    estimatedAttractionCostMinor: { type: Number, required: true, min: 0, default: 0 },
+    estimatedTripCostMinor: { type: Number, default: null, min: 0 },
+    remainingBudgetMinor: { type: Number, default: null },
+    hasUnknownCosts: { type: Boolean, required: true, default: false },
+    unknownCostCategories: { type: [String], default: [] },
+  }, { _id: false });
+  const dailyPreferenceSchema = new Schema({
+    day: { type: Number, required: true, min: 1, max: 10 },
+    interests: { type: [{ type: String, enum: PLACE_INTERESTS }], required: true },
+  }, { _id: false });
+  const schema = new Schema({
+    userId: nullableText,
+    sessionId: nullableText,
+    arrivalDate: { type: Date, required: true },
+    numberOfDays: { type: Number, required: true, min: 1, max: 10, validate: Number.isInteger },
+    nights: { type: Number, required: true, min: 0, max: 9, validate: Number.isInteger },
+    totalBudgetMinor: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    currency: { type: String, required: true, trim: true, uppercase: true, default: 'ILS', match: /^[A-Z]{3}$/ },
+    planningMode: { type: String, required: true, enum: TRIP_PLANNING_MODES },
+    interests: { type: [{ type: String, enum: PLACE_INTERESTS }], required: true },
+    dailyPreferences: { type: [dailyPreferenceSchema], default: [] },
+    availableHoursPerDay: { type: Number, required: true, min: 0.5, max: 24 },
+    pace: { type: String, required: true, enum: JOURNEY_PACES },
+    startLocation: requiredText,
+    startCoordinates: { type: pointSchema, default: null },
+    preferredLanguage: { type: String, required: true, enum: CONTENT_LANGUAGES },
+    hotelRecommendation: { type: recommendationSchema, default: null },
+    restaurantRecommendations: { type: [restaurantSchema], default: [] },
+    days: { type: [daySchema], required: true },
+    journeyIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Journey' }], required: true },
+    budgetSummary: { type: budgetSchema, required: true },
+    plannerSource: { type: String, required: true, enum: ['ai', 'rules'], default: 'rules' },
+    warnings: { type: [String], default: [] },
+  }, { timestamps: true });
+  schema.pre('validate', function requireTripIdentity() {
+    if (!this.userId && !this.sessionId) this.invalidate('sessionId', 'Trip requires userId or sessionId');
+    if (this.days?.length !== this.numberOfDays) this.invalidate('days', 'Trip must contain one journey per day');
+  });
+  schema.index({ userId: 1, createdAt: -1 });
+  schema.index({ sessionId: 1, createdAt: -1 });
   return schema;
 }

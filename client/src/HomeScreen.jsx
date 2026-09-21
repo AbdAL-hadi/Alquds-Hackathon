@@ -75,7 +75,7 @@ const places = [
   { placeId: 'dome-of-the-rock', slug: 'dome-of-the-rock', title: 'Dome of the Rock', subtitle: 'Al-Haram Al-Sharif', image: DOME_IMG, distance: '12 min', accessibilityStatus: 'unknown' },
 ];
 
-export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onViewPlace, onExploreTheme, onOpenJourneyTemplate, onOpenEvents, onOpenEvent }) {
+export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder, onStartStay, onViewPlace, onExploreTheme, onOpenJourneyTemplate, onOpenEvents, onOpenEvent }) {
   const [activeTheme, setActiveTheme] = useState(null);
   const [pendingJourney, setPendingJourney] = useState(null);
   const activeProgress = journeyProgress(currentJourney);
@@ -109,13 +109,20 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
 
           <h1>Jerusalem,<br /><span>your way.</span></h1>
 
-          <button type="button" className="journey-cta pressable" onClick={onStartBuilder}>
-            <span>
-              <strong>Build My Journey</strong>
-              <small>Personalized for you · 5 stops</small>
-            </span>
-            <span className="journey-cta__arrow" aria-hidden="true">→</span>
-          </button>
+          <div className="home-plan-actions" aria-label="Choose how to plan Jerusalem">
+            <button type="button" className="journey-cta home-plan-option home-plan-option--primary pressable" onClick={onStartStay}>
+              <span className="home-plan-option__icon" aria-hidden="true"><PlanStayIcon /></span>
+              <span className="home-plan-option__copy"><strong>Plan my full stay</strong>
+                <small>Daily journeys, stay, meals &amp; budget</small>
+              </span>
+              <span className="journey-cta__arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" className="home-plan-option home-plan-option--secondary pressable" onClick={onStartBuilder}>
+              <span className="home-plan-option__icon" aria-hidden="true"><SingleJourneyIcon /></span>
+              <span className="home-plan-option__copy"><strong>Create a single journey</strong><small>Build one route for today</small></span>
+              <span className="journey-cta__arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -188,6 +195,14 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
   );
 }
 
+function PlanStayIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v15H4z" /><path d="M8 3v4M16 3v4M4 10h16" /><path d="M8 14h3M8 17h6" /></svg>;
+}
+
+function SingleJourneyIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 19c3-7 5-11 10-14" /><path d="M12 5h3v3" /><circle cx="5" cy="19" r="2" /><circle cx="17" cy="5" r="2" /></svg>;
+}
+
 function journeyProgress(journey) {
   const stops = journey?.orderedStops || [];
   const visited = new Set((journey?.progress?.visitedStops || []).map(String));
@@ -196,7 +211,7 @@ function journeyProgress(journey) {
   const next = stops.find(stop => !visited.has(String(stop.placeId)) && !skipped.has(String(stop.placeId)));
   const first = stops[0];
   return {
-    title: first?.name?.en ? `${first.name.en} journey` : 'Your Journey',
+    title: journey?.journeyTitle || (first?.name?.en ? `${first.name.en} journey` : 'Your Journey'),
     completed,
     total: stops.length || 0,
     nextStop: next?.name?.en || next?.name?.ar || next?.slug || '',

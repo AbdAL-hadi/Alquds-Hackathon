@@ -19,6 +19,7 @@ import ExploreScreen from './ExploreScreen.jsx';
 import PlaceDetail from './PlaceDetail.jsx';
 import JourneyUpdated from './JourneyUpdated.jsx';
 import JourneyScreen from './JourneyScreen.jsx';
+import TripPlanner from './TripPlanner.jsx';
 import GuideDashboard from './GuideDashboard.jsx';
 import GuideRouteEditor from './GuideRouteEditor.jsx';
 import QudsStates from './QudsStates.jsx';
@@ -32,6 +33,7 @@ import { addJourneyStop, archiveJourney, completeJourney, getJourney, listJourne
 import { getProfile, updateProfile } from './profileApi.js';
 import { getPlace } from './placesApi.js';
 import { GUEST_SESSION_ID } from './session.js';
+import { getTrip, listTrips } from './tripApi.js';
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
 
@@ -49,6 +51,8 @@ function App() {
   const [exploreFilter, setExploreFilter] = useState('All');
   const [builderData, setBuilderData] = useState({});
   const [currentJourney, setCurrentJourney] = useState(null);
+  const [currentTrip, setCurrentTrip] = useState(null);
+  const [overviewBackView, setOverviewBackView] = useState('recommendation');
   const [selectedGuideRouteId, setSelectedGuideRouteId] = useState(null);
   const [navigationTargetId, setNavigationTargetId] = useState(null);
   const [autoNavigate, setAutoNavigate] = useState(false);
@@ -140,6 +144,14 @@ function App() {
     } catch {
       // The journey screen can still open and create a new journey if restoration fails.
     }
+    try {
+      const trips = await listTrips(journeyIdentity(user));
+      const latestTripId = trips.data?.[0]?.id;
+      if (latestTripId) setCurrentTrip((await getTrip(latestTripId, journeyIdentity(user))).data || null);
+      else setCurrentTrip(null);
+    } catch {
+      setCurrentTrip(null);
+    }
     if (user) {
       await loadProfile();
     } else {
@@ -178,6 +190,7 @@ function App() {
       setCurrentUser(null);
       setPassport(null);
       setCurrentJourney(null);
+      setCurrentTrip(null);
       setJourneySummaries([]);
       setProfile(null);
       setProfileStatus('idle');
@@ -264,6 +277,10 @@ function App() {
     setBuilderData(preset);
     setBuilderError('');
     setView('builder-1');
+  };
+  const startTripPlanner = () => {
+    setCurrentTrip(null);
+    setView('trip-planner');
   };
   const journeyCandidates = (summaries = journeySummaries) => {
     const candidates = new Map();
@@ -352,6 +369,7 @@ function App() {
       }
       setCurrentJourney({ ...saved.data, curatedSlug: curatedJourney?.slug || null, title: curatedJourney?.title || null });
       await loadJourneySummaries();
+      setOverviewBackView('journey');
       setView('overview');
     } catch (error) {
       setJourneysError(error.message || 'Could not open the selected journey.');
@@ -382,6 +400,7 @@ function App() {
       });
       setCurrentJourney(response.data);
       await loadJourneySummaries();
+      setOverviewBackView('builder-5');
       setView('overview');
     } catch (error) {
       setBuilderError(error.message || 'Could not create the journey. Check the API and MongoDB.');
@@ -530,7 +549,7 @@ function App() {
     if (view === 'tour3d') return 'tour3d';
     if (view === 'profile' || view === 'passport') return 'profile';
     if (currentUser?.role === 'tour_guide' && (view === 'guide-dashboard' || view === 'guide-route-editor')) return 'guide';
-    if (view.startsWith('builder') || ['generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
+    if (view.startsWith('builder') || ['trip-planner', 'generating', 'recommendation', 'overview', 'active-journey', 'updated', 'journey', 'stop', 'complete'].includes(view)) return 'journey';
     return 'home';
   })();
 
@@ -560,6 +579,26 @@ function App() {
         onContinue={(data) => {
           updateBuilder(data);
           setView('builder-2');
+        }}
+      />
+    );
+  }
+
+  if (view === 'trip-planner') {
+    return renderShell(
+      <TripPlanner
+        identity={journeyIdentity()}
+        initialTrip={currentTrip}
+        onBack={() => setView('home')}
+        onSaved={(trip) => {
+          setCurrentTrip(trip);
+          void loadJourneySummaries();
+        }}
+        onOpenDay={(day) => {
+          if (!day?.journey) return;
+          setCurrentJourney(day.journey);
+          setOverviewBackView('trip-planner');
+          setView('overview');
         }}
       />
     );
@@ -612,7 +651,7 @@ function App() {
     return renderShell(
       <JourneyOverview
         journey={currentJourney}
-        onBack={() => setView('recommendation')}
+        onBack={() => setView(overviewBackView)}
         onAdjust={() => setView('builder-1')}
         onRebuild={rebuildCurrentJourney}
         onStart={() => {
@@ -666,6 +705,9 @@ function App() {
             onContinue={continueJourney}
             onCancelJourney={cancelJourney}
             onPlanNew={() => startBuilder()}
+            onPlanStay={startTripPlanner}
+            trip={currentTrip}
+            onOpenTrip={() => setView('trip-planner')}
             onRetry={() => void loadJourneySummaries()}
             onNavigateToPlace={(place) => {
           setNavigationTargetId(place.placeId);
@@ -689,6 +731,9 @@ function App() {
           onContinue={continueJourney}
           onCancelJourney={cancelJourney}
           onPlanNew={() => startBuilder()}
+          onPlanStay={startTripPlanner}
+          trip={currentTrip}
+          onOpenTrip={() => setView('trip-planner')}
           onRetry={() => void loadJourneySummaries()}
           onNavigateToPlace={(place) => {
             setNavigationTargetId(place.placeId);
@@ -874,6 +919,7 @@ function App() {
       currentJourney={currentJourney}
       onNavigate={goTab}
       onStartBuilder={() => startBuilder()}
+      onStartStay={startTripPlanner}
       onViewPlace={(placeId, preview) => openPlaceDetail(placeId, 'home', preview)}
       onExploreTheme={(filter) => openFeedExplore(filter)}
       onOpenJourneyTemplate={openCuratedJourney}

@@ -45,6 +45,35 @@ export function validateAiRecommendation(result, candidates = []) {
   };
 }
 
+export function validateAiTripPlan(result, candidates = [], requestedDays) {
+  if (!result || typeof result !== 'object' || !Array.isArray(result.days) || result.days.length !== requestedDays) {
+    return { valid: false, days: [], reason: '', warnings: ['AI returned an invalid trip plan.'] };
+  }
+  const candidateIds = new Set(candidates.map(candidate => String(candidate.id)));
+  const used = new Set();
+  const normalized = [];
+  for (let index = 0; index < result.days.length; index += 1) {
+    const day = result.days[index];
+    const placeIds = uniqueStrings(day?.placeIds);
+    if (day?.day !== index + 1 || !placeIds.length || placeIds.some(placeId => !candidateIds.has(placeId) || used.has(placeId))) {
+      return { valid: false, days: [], reason: '', warnings: ['AI selected an unknown or duplicate attraction.'] };
+    }
+    placeIds.forEach(placeId => used.add(placeId));
+    normalized.push({
+      day: index + 1,
+      theme: typeof day.theme === 'string' && day.theme.trim() ? day.theme.trim().slice(0, 100) : `Day ${index + 1}`,
+      interests: uniqueStrings(day.interests),
+      placeIds,
+    });
+  }
+  return {
+    valid: true,
+    days: normalized,
+    reason: typeof result.reason === 'string' ? result.reason.trim().slice(0, 500) : '',
+    warnings: uniqueStrings(result.warnings),
+  };
+}
+
 export function createAiRecommendationService(config = {}, { fetchImpl = globalThis.fetch } = {}) {
   const provider = config.aiProvider || 'rules';
   const enabled = provider === 'gemini' && Boolean(config.geminiApiKey);
@@ -79,6 +108,37 @@ export function createAiRecommendationService(config = {}, { fetchImpl = globalT
         const result = parseGeminiPayload(await response.json());
         if (!result) return { source: 'rules', warnings: [FALLBACK_WARNING] };
         return { source: 'ai', result, warnings: [] };
+      } catch {
+        return { source: 'rules', warnings: [FALLBACK_WARNING] };
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
+    async planTrip({ preferences, candidates = [] } = {}) {
+      if (!candidates.length || provider !== 'gemini') return { source: 'rules', warnings: [] };
+      if (!enabled || typeof fetchImpl !== 'function') return { source: 'rules', warnings: [FALLBACK_WARNING] };
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const prompt = [
+          'Return strict JSON only: {"days":[{"day":1,"theme":"Short theme","interests":["history"],"placeIds":["existing-id"]}],"reason":"Short explanation","warnings":[]}.',
+          `Create exactly ${preferences.days} days. Use each attraction id at most once. Use only supplied candidate ids. Do not invent facts, prices, routes, coordinates, or places.`,
+          'Group preferences into sensible daily themes; geographic ordering and budget checks will be performed by the backend.',
+          `Trip preferences: ${JSON.stringify({ mode: preferences.mode, interests: preferences.interests, customDays: preferences.customDays, pace: preferences.pace, availableHoursPerDay: preferences.availableHoursPerDay })}.`,
+          `Candidates: ${JSON.stringify(candidatePayload(candidates.slice(0, maxCandidates)))}`,
+        ].join('\n');
+        const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', maxOutputTokens },
+          }),
+          signal: controller.signal,
+        });
+        if (!response.ok) return { source: 'rules', warnings: [FALLBACK_WARNING] };
+        const result = parseGeminiPayload(await response.json());
+        return result ? { source: 'ai', result, warnings: [] } : { source: 'rules', warnings: [FALLBACK_WARNING] };
       } catch {
         return { source: 'rules', warnings: [FALLBACK_WARNING] };
       } finally {
