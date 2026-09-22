@@ -29,14 +29,6 @@ const MapIcon = () => (
   </svg>
 );
 
-const ProfileIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="4" y="2.5" width="16" height="19" rx="2.5" />
-    <circle cx="12" cy="10" r="3" />
-    <path d="M7 17.5h10M7 7h2M7 13.5h2" />
-  </svg>
-);
-
 const Tour3DIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m12 2.8 8 4.5v9.4l-8 4.5-8-4.5V7.3l8-4.5Z" />
@@ -50,7 +42,6 @@ const tabs = [
   ['feed', 'Feed', FeedIcon],
   ['map', 'Map', MapIcon],
   ['tour3d', '3D Tour', Tour3DIcon],
-  ['profile', 'Profile', ProfileIcon],
 ];
 
 export default function BottomNav({ active, onChange, currentUser = null }) {
@@ -58,7 +49,7 @@ export default function BottomNav({ active, onChange, currentUser = null }) {
     ? tabs.map(tab => (tab[0] === 'journey' ? ['guide', 'Guide', JourneyIcon] : tab))
     : tabs;
   return (
-    <nav className="bottom-nav bottom-nav--six" aria-label="Main navigation">
+    <nav className="bottom-nav" aria-label="Main navigation">
       {visibleTabs.map(([id, label, Icon]) => {
         const isActive = id === active;
         return (

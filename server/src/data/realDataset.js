@@ -106,6 +106,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 15,
     routeOrder: 1,
     sourceKeys: [osm, unesco],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Damascus_Gate_(11871222985).jpg',
     audioGuide: { title: 'Damascus Gate / Bab al-Amud audio guide', audioUrl: '/audio/damascus-gate-bab-al-amud.mp3', language: null },
   },
   {
@@ -125,6 +126,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 20,
     routeOrder: 2,
     sourceKeys: [osm, visitPalestine, unesco],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Souq_al-Qattanin_%D8%B3%D9%88%D9%82_%D8%A7%D9%84%D9%82%D8%B7%D8%A7%D9%86%D9%8A%D9%86_%D8%A7%D9%84%D9%82%D8%AF%D8%B3.jpg',
     audioGuide: { title: 'Souq al-Qattanin audio guide', audioUrl: '/audio/souq-al-qattanin-cotton-merchants-market.mp3', language: null },
   },
   {
@@ -144,6 +146,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 25,
     routeOrder: 3,
     sourceKeys: [osm, unesco, visitPalestine],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013-Temple_Mount-Al-Aqsa_Mosque_(NE_exposure).jpg',
   },
   {
     slug: 'via-dolorosa-jerusalem',
@@ -182,6 +185,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 25,
     routeOrder: 5,
     sourceKeys: [osm, unesco, custodia],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Church_of_the_Holy_Sepulchre,_Jerusalem_(5540476118).jpg',
     audioGuide: { title: 'Church of the Holy Sepulchre audio guide', audioUrl: '/audio/church-of-the-holy-sepulchre.mp3', language: null },
   },
   {
@@ -201,6 +205,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 15,
     routeOrder: 6,
     sourceKeys: [osm, unesco, towerDavid],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jaffa_Gate_Jerusalem.jpg',
   },
   {
     slug: 'herods-gate-bab-az-zahra',
@@ -219,6 +224,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 12,
     routeOrder: 7,
     sourceKeys: [osm, unesco],
+    imageUrl: "https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-herod's_gate.jpg",
   },
   {
     slug: 'lions-gate-bab-al-asbat',
@@ -237,6 +243,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 12,
     routeOrder: 8,
     sourceKeys: [osm, unesco],
+    imageUrl: "https://commons.wikimedia.org/wiki/Special:FilePath/Lions'_Gate_Hill_2246_(2498650692).jpg",
   },
   {
     slug: 'western-wall',
@@ -255,6 +262,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 25,
     routeOrder: 9,
     sourceKeys: [osm, unesco, westernWall],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem_Western_Wall_(2542655750).jpg',
   },
   {
     slug: 'muristan',
@@ -273,6 +281,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 18,
     routeOrder: 10,
     sourceKeys: [osm, unesco, visitPalestine],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Muristan_(10805910093).jpg',
   },
   {
     slug: 'jerusalem-cardo',
@@ -291,6 +300,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 20,
     routeOrder: 11,
     sourceKeys: [osm, unesco],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Old_City_Jewish_Quarter_-_Cardo_-_Jerusalem_Israel_(1291550869).jpg',
   },
   {
     slug: 'tower-of-david',
@@ -318,6 +328,7 @@ export const realPlaces = Object.freeze([
       sat: { open: true, from: '09:00', to: '15:00' },
     },
     sourceKeys: [osm, towerDavid],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Tower_of_David_(10805486014).jpg',
   },
   {
     slug: 'mount-of-olives-viewpoint',
@@ -336,6 +347,7 @@ export const realPlaces = Object.freeze([
     visitMinutes: 45,
     routeOrder: 13,
     sourceKeys: [osm, mountOlives],
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem_from_the_Mount_of_Olives_(53714451089).jpg',
   },
 ].map(place => Object.freeze({
   ...place,

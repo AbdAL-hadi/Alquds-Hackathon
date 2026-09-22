@@ -24,6 +24,7 @@ test('real-v1 preserves its five core places and expands the curated Jerusalem c
     assert(place.name.ar && place.name.en);
     assert(place.description.ar && place.description.en);
     assert(place.detailedDescription.ar && place.detailedDescription.en);
+    assert.match(place.imageUrl, /^https:\/\//);
     assert(place.sourceKeys.length > 0);
     assert.equal(place.published, true);
     assert.equal(place.datasetVersion, REAL_DATASET_VERSION);

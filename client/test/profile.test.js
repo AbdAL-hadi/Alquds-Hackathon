@@ -9,6 +9,7 @@ import { getProfile, updateProfile } from '../src/profileApi.js';
 
 const profile = await readFile(new URL('../src/ProfileScreen.jsx', import.meta.url), 'utf8');
 const passport = await readFile(new URL('../src/PassportScreen.jsx', import.meta.url), 'utf8');
+const home = await readFile(new URL('../src/HomeScreen.jsx', import.meta.url), 'utf8');
 const main = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
 const nav = await readFile(new URL('../src/BottomNav.jsx', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -35,10 +36,12 @@ test('Profile API uses the authenticated cookie endpoint without a userId query'
 });
 
 test('Profile navigation and rendering cover guest access, real Passport data, journeys, posts, and states', () => {
-  assert.match(nav, /\['profile', 'Profile', ProfileIcon\]/);
+  assert.doesNotMatch(nav, /\['profile', 'Profile'/);
+  assert.match(home, /className="icon-button icon-button--profile pressable"/);
+  assert.match(home, /<ProfileGlyph \/>/);
   assert.match(main, /<ProfileScreen/);
   assert.match(main, /if \(view === 'profile' \|\| view === 'passport'\) return 'profile'/);
-  assert.match(main, /<BottomNav active=\{navActive\} onChange=\{goTab\} \/>/);
+  assert.match(main, /<BottomNav active=\{navActive\} onChange=\{goTab\} currentUser=\{currentUser\} \/>/);
   assert.doesNotMatch(main, /passport-tab/);
   assert.match(profile, /AccountAccessScreen/);
   assert.match(profile, /setAuthMode\('login'\)/);

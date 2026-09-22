@@ -13,6 +13,16 @@ const FILTERS = [
   { label: 'Hotels', filters: { type: 'hotel' } },
 ];
 const FEATURED_PLACE_SLUG = 'damascus-gate-bab-al-amud';
+const FALLBACK_IMAGES = {
+  restaurant: 'https://images.unsplash.com/photo-1506972905718-359e73c4c49a?w=900&h=680&fit=crop&crop=center&auto=format',
+  hotel: 'https://images.unsplash.com/photo-1565486514269-c07271f0a794?w=900&h=680&fit=crop&crop=center&auto=format',
+  religious: 'https://images.unsplash.com/photo-1529079875474-0a66a1f176d0?w=900&h=680&fit=crop&crop=center&auto=format',
+  default: 'https://images.unsplash.com/photo-1677750844105-446e04b84dad?w=900&h=680&fit=crop&crop=center&auto=format',
+};
+
+function fallbackImageFor(place) {
+  return FALLBACK_IMAGES[place?.placeType] || FALLBACK_IMAGES[place?.category] || FALLBACK_IMAGES.default;
+}
 
 function buildExplorePlaces(catalog) {
   return (catalog || []).filter(place => place?.id).map(place => ({
@@ -25,7 +35,8 @@ function buildExplorePlaces(catalog) {
     placeType: place.placeType || 'attraction',
     visitTime: place.visitMinutes ? `${place.visitMinutes} min` : 'Visit time unavailable',
     accessibility: place.stepFree === true ? 'Step-free' : '',
-    image: place.imageUrl || null,
+    image: place.imageUrl || fallbackImageFor(place),
+    fallbackImage: fallbackImageFor(place),
     location: place.location,
     address: localizedValue(place.address, 'en'),
     cuisineType: localizedValue(place.cuisineType, 'en'),
@@ -175,7 +186,7 @@ function ListView({ places, isAdded, addStateByPlaceId, onAdd, onViewPlace }) {
     <div className="explore-list">
       {featuredPlace && (
         <article className="featured-place">
-          {featuredPlace.image && <img src={featuredPlace.image} alt="" />}
+          {featuredPlace.image && <img src={featuredPlace.image} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = featuredPlace.fallbackImage; }} />}
           <div>
             <small>Featured story</small>
             <h2>{featuredPlace.title}</h2>
@@ -214,7 +225,7 @@ function PlaceCard({ place, added, addState = 'idle', onAdd, onViewPlace, compac
   const label = saving ? 'Adding...' : addState === 'duplicate' ? 'Already added' : addState === 'error' ? 'Retry' : added ? 'Added' : 'Add';
   return (
     <article className={`${compact ? 'place-card place-card--compact' : 'place-card'} place-card--${place.placeType}`}>
-      {place.image && <img src={place.image} alt="" />}
+      {place.image && <img src={place.image} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = place.fallbackImage; }} />}
       <div>
         <small>{place.placeType} - {place.category} - {place.visitTime}</small>
         <h2>{place.title}</h2>

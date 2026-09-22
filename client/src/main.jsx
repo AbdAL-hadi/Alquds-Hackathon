@@ -569,7 +569,6 @@ function App() {
       <div className="screen-scroll">
         {content}
       </div>
-      {/* <BottomNav active={navActive} onChange={goTab} /> */}
       <BottomNav active={navActive} onChange={goTab} currentUser={currentUser} />
     </main>
   );
@@ -825,7 +824,7 @@ function App() {
   }
 
   if (view === 'events' || view === 'event-detail') {
-    return renderShell(<EventsScreen eventId={selectedEventId} currentUser={currentUser} onOpenEvent={openEvents} onBack={() => openEvents()} onRequireAuth={() => setView('profile')} />);
+    return renderShell(<EventsScreen eventId={selectedEventId} currentUser={currentUser} onOpenEvent={openEvents} onBack={() => selectedEventId ? openEvents() : goHome()} onRequireAuth={() => setView('profile')} />);
   }
 
   if (view === 'video-library') {

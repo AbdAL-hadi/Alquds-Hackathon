@@ -12,7 +12,12 @@ import {
 } from '../navigation/FirstPersonNavigation.js';
 import { TouchInput } from '../navigation/TouchInput.js';
 
-export const JERUSALEM_MODEL_URL = `${import.meta.env.BASE_URL}models/jerusalem-old-city/scene.gltf`;
+export const JERUSALEM_MODEL_PATH = 'models/jerusalem-old-city-optimized/scene.gltf';
+export const JERUSALEM_MODEL_URL = `${import.meta.env.BASE_URL}${JERUSALEM_MODEL_PATH}`;
+
+function getRenderPixelRatio(touchMode) {
+  return Math.min(window.devicePixelRatio || 1, touchMode ? 1.5 : 2);
+}
 
 function disposeVisualModel(root) {
   const geometries = new Set();
@@ -139,7 +144,7 @@ export function createJerusalemScene({
     if (import.meta.env.DEV) console.info('[Jerusalem3D] container', { width, height });
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setPixelRatio(getRenderPixelRatio(touchMode));
     renderer.setSize(width, height, false);
   };
   resize();

@@ -22,10 +22,10 @@ function communityCategoryLabel(category) { return COMMUNITY_CATEGORIES.find(ite
 
 export default function EventsScreen({ eventId = null, currentUser, onOpenEvent, onBack, onRequireAuth }) {
   if (eventId) return <EventDetails eventId={eventId} currentUser={currentUser} onBack={onBack} onRequireAuth={onRequireAuth} />;
-  return <EventList currentUser={currentUser} onOpenEvent={onOpenEvent} />;
+  return <EventList currentUser={currentUser} onOpenEvent={onOpenEvent} onBack={onBack} />;
 }
 
-function EventList({ currentUser, onOpenEvent }) {
+function EventList({ currentUser, onOpenEvent, onBack }) {
   const [filters, setFilters] = useState({ category: 'all', date: 'upcoming', communityId: '' });
   const [communities, setCommunities] = useState([]);
   const [query, setQuery] = useState('');
@@ -45,6 +45,7 @@ function EventList({ currentUser, onOpenEvent }) {
   return (
     <section className="events-screen" dir="rtl" aria-labelledby="events-title">
       <header className="events-header">
+        <button type="button" className="events-back pressable" onClick={onBack}>العودة للرئيسية</button>
         <p className="stop-label">QUDSPATH EVENTS</p>
         <h1 id="events-title">فعاليات القدس</h1>
         <p>اكتشف اللقاءات الثقافية والجولات والأنشطة القريبة منك.</p>

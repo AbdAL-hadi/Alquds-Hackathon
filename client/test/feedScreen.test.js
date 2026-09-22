@@ -10,7 +10,7 @@ test('Feed tab is wired inside the centered app shell', () => {
   assert.match(nav, /\['feed', 'Feed', FeedIcon\]/);
   assert.match(main, /<FeedScreen/);
   assert.match(main, /if \(view === 'feed'\) return 'feed'/);
-  assert.match(main, /<BottomNav active=\{navActive\} onChange=\{goTab\} \/>/);
+  assert.match(main, /<BottomNav active=\{navActive\} onChange=\{goTab\} currentUser=\{currentUser\} \/>/);
   assert.match(feed, /getFeed\(nextPage, FEED_LIMIT/);
 });
 

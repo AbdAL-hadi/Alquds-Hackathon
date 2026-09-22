@@ -274,7 +274,7 @@ export default function ActiveJourney({ journey, targetPlaceId, autoNavigate = f
       </div>
 
       {adjustOpen && (
-        <div className="sheet-layer">
+        <div className="sheet-layer sheet-layer--app">
           <button className="sheet-backdrop" type="button" aria-label="Close adjust journey" onClick={() => setAdjustOpen(false)} />
           <section className="adjust-sheet" role="dialog" aria-modal="true" aria-label="Adjust your journey">
             <span className="sheet-handle" />

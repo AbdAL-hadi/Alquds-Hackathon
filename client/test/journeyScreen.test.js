@@ -102,13 +102,19 @@ test('main keeps journey list state, loads selected details by id, and archives 
 
 test('BottomNav is shared, fixed, and leaves room for journey content', () => {
   assert.match(mainSource, /const renderShell = \(content\) => \(/);
-  assert.match(mainSource, /<BottomNav active=\{navActive\} onChange=\{goTab\} \/>/);
+  assert.match(mainSource, /<BottomNav active=\{navActive\} onChange=\{goTab\} currentUser=\{currentUser\} \/>/);
   assert.match(mainSource, /view\.startsWith\('builder'\)/);
   assert.match(styles, /\.bottom-nav\s*\{[\s\S]*position: absolute;[\s\S]*bottom: 0;/);
   assert.match(styles, /\.screen-scroll\s*\{[\s\S]*padding-bottom: calc\(var\(--bottom-nav-height\)/);
   assert.match(styles, /\.builder-content\s*\{[\s\S]*padding: 32px 20px calc\(178px \+ var\(--bottom-nav-height\)\)/);
   assert.match(styles, /\.builder-footer\s*\{[\s\S]*position: fixed;[\s\S]*bottom: var\(--bottom-nav-height\)/);
   assert.match(styles, /\.journey-tab-actions\s*\{[\s\S]*bottom: var\(--bottom-nav-height\)/);
+});
+
+test('ActiveJourney adjust sheet stays inside the mobile app preview', () => {
+  assert.match(activeJourneySource, /className="sheet-layer sheet-layer--app"/);
+  assert.match(styles, /\.sheet-layer--app\s*\{[\s\S]*width: min\(100%, 390px\);[\s\S]*transform: translateX\(-50%\);/);
+  assert.match(styles, /\.sheet-layer--app \.adjust-sheet\s*\{[\s\S]*bottom: var\(--bottom-nav-height\);/);
 });
 
 test('ActiveJourney back returns to the main Journey page and keeps selected journey state', () => {

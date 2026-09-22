@@ -144,11 +144,20 @@ button:focus-visible {
 }
 
 .icon-button--profile {
-  border-color: rgba(184,138,68,.35);
-  color: #d4ae6a;
-  background: rgba(184,138,68,.2);
-  font-size: 11px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-color: rgba(255,255,255,.75);
+  border-radius: 50%;
+  color: #0d2924;
+  background: rgba(255,255,255,.82);
+  box-shadow: 0 8px 20px rgba(13,41,36,.16);
+}
+
+.profile-glyph {
+  display: block;
+  flex: none;
 }
 
 .hero__content {
@@ -2863,6 +2872,13 @@ button:focus-visible {
   z-index: 50;
 }
 
+.sheet-layer--app {
+  right: auto;
+  left: 50%;
+  width: min(100%, 390px);
+  transform: translateX(-50%);
+}
+
 .place-details-overlay {
   position: absolute;
   inset: 0;
@@ -2894,6 +2910,11 @@ button:focus-visible {
   border-radius: 24px 24px 0 0;
   background: var(--color-ivory);
   box-shadow: 0 -8px 40px rgba(13,41,36,.18);
+}
+
+.sheet-layer--app .adjust-sheet {
+  bottom: var(--bottom-nav-height);
+  max-height: calc(88dvh - var(--bottom-nav-height));
 }
 
 .sheet-handle {
@@ -4227,12 +4248,12 @@ button:focus-visible {
 
 .place-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 12px;
 }
 
 .place-card {
-  min-height: 210px;
+  min-height: 220px;
 }
 
 .place-card em {
@@ -4250,6 +4271,14 @@ button:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.place-card:not(.place-card--compact) h2 {
+  max-width: 92%;
+}
+
+.place-card:not(.place-card--compact) p {
+  max-width: 92%;
 }
 
 .place-card button[aria-pressed='true'] {
@@ -6784,19 +6813,6 @@ button:focus-visible {
 .bottom-nav__item[aria-current='page'] {
   color: var(--color-gold);
   font-weight: 600;
-}
-
-@media (max-width: 390px) {
-  .bottom-nav--six .bottom-nav__item {
-    gap: 3px;
-    padding-inline: 2px;
-    font-size: 8.5px;
-  }
-
-  .bottom-nav--six .bottom-nav__item svg {
-    width: 20px;
-    height: 20px;
-  }
 }
 
 .bottom-nav__indicator {
@@ -9454,6 +9470,7 @@ button:focus-visible {
 }
 
 .events-header { display: grid; gap: 8px; }
+.events-header .events-back { justify-self: start; margin-bottom: 0; }
 .events-header h1, .event-detail-content h1, .admin-events-screen h1, .admin-event-form h1 { margin: 0; color: var(--color-green-primary); font-size: 28px; line-height: 1.25; }
 .events-header > p:not(.stop-label) { margin: 0; color: var(--color-text-secondary); }
 .events-search { display: flex; min-height: 48px; align-items: center; gap: 8px; margin-top: 10px; padding: 0 13px; border: 1px solid var(--color-border); border-radius: 10px; background: #fff; }

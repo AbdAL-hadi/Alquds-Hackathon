@@ -95,7 +95,9 @@ export default function HomeScreen({ currentJourney, onNavigate, onStartBuilder,
               <path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
             </svg>
           </button>
-          <button type="button" className="icon-button icon-button--profile pressable" aria-label="Open profile" onClick={() => onNavigate('profile')}>NM</button>
+          <button type="button" className="icon-button icon-button--profile pressable" aria-label="Open profile" onClick={() => onNavigate('profile')}>
+            <ProfileGlyph />
+          </button>
         </div>
 
         <div className="hero__content">
@@ -214,6 +216,16 @@ function SingleJourneyIcon() {
 
 function StoriesIcon() {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h12a2 2 0 012 2v8a2 2 0 01-2 2H4z" /><path d="M18 10l4-2v8l-4-2" /><path d="M8 10l4 2-4 2z" /></svg>;
+}
+
+function ProfileGlyph() {
+  return (
+    <svg className="profile-glyph" width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.2" stroke="currentColor" strokeWidth="1.9" />
+      <circle cx="12" cy="9.8" r="3.2" stroke="currentColor" strokeWidth="1.9" />
+      <path d="M6.2 18.2c1.4-3.4 3.4-5.1 5.8-5.1s4.4 1.7 5.8 5.1" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 function journeyProgress(journey) {

@@ -13,6 +13,7 @@ test('Events is reachable from Home and uses dedicated public routes without a s
   assert.match(main, /path === '\/events'/);
   assert.match(main, /openEvents/);
   assert.match(main, /<EventsScreen/);
+  assert.match(main, /onBack=\{\(\) => selectedEventId \? openEvents\(\) : goHome\(\)\}/);
   assert.match(home, /listEvents/);
   assert.match(home, /فعاليات قريبة منك/);
   assert.match(home, /عرض كل الفعاليات/);
@@ -20,6 +21,7 @@ test('Events is reachable from Home and uses dedicated public routes without a s
   assert.match(events, /getEvent/);
   assert.match(events, /attendEvent/);
   assert.match(events, /cancelEventAttendance/);
+  assert.match(events, /العودة للرئيسية/);
   assert.match(events, /جارٍ تحميل/);
   assert.match(events, /لا توجد فعاليات/);
   assert.match(events, /role="alert"/);
